@@ -19,8 +19,12 @@ async function createWindow() {
   server = started.server;
   const origin = 'http://localhost:' + started.port;
 
-  session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => callback(!DENIED.includes(permission)));
-  session.defaultSession.setPermissionCheckHandler((wc, permission) => !DENIED.includes(permission));
+  // Audio-only access is allowed so the output device list can show names (the app never records).
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+    if (permission === 'media') return callback(!!details && Array.isArray(details.mediaTypes) && details.mediaTypes.length > 0 && details.mediaTypes.every(t => t === 'audio'));
+    callback(!DENIED.includes(permission));
+  });
+  session.defaultSession.setPermissionCheckHandler((wc, permission, origin, details) => permission === 'media' ? !!details && details.mediaType === 'audio' : !DENIED.includes(permission));
 
   win = new BrowserWindow({
     width: 1360, height: 900, minWidth: 360, minHeight: 600,

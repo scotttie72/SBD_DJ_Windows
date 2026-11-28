@@ -228,7 +228,14 @@ dl.map dd{margin:0;color:var(--dim)}
   </section>
 
   <section class="crate pro" id="proPanel" aria-label="Headphones, meter and recording">
-    <h2>Headphones and recording</h2>
+    <h2>Output, headphones and recording</h2>
+    <div class="row">
+      <label style="flex:1 1 220px">Main sound output
+        <select id="mainDev" aria-label="Main sound output device"><option value="">System default</option></select>
+      </label>
+      <button id="mainNames" hidden title="Allows the device list to show names instead of numbers. Nothing is recorded.">Show device names</button>
+    </div>
+    <div class="status mono" id="mainNote">Local files follow this choice. YouTube decks play through the system default output.</div>
     <div class="row">
       <label>Headphone output
         <select id="hpMode" aria-label="Headphone output mode">
@@ -1341,7 +1348,7 @@ if (store.get('booth.midi.on', false) && navigator.requestMIDIAccess) midiConnec
 
 /* ---------- audio engine: EQ, filter, headphone cue, meter, recording (local files only) ---------- */
 const AE = {
-  ctx: null, mode: 'off', mix: 0, lvl: 0.8, devId: '', rec: null, chunks: [],
+  mainId: store.get('booth.mainout', ''), ctx: null, mode: 'off', mix: 0, lvl: 0.8, devId: '', rec: null, chunks: [],
   init() {
     if (AE.ctx) return AE.ctx;
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
@@ -1353,6 +1360,7 @@ const AE = {
     AE.hpDest = c.createMediaStreamDestination();
     AE.master.connect(AE.analyser); AE.master.connect(AE.recDest); AE.master.connect(AE.hpm);
     AE.cueBus.connect(AE.cueLvl); AE.cueLvl.connect(AE.hpSum); AE.hpm.connect(AE.hpSum);
+    if (AE.mainId && c.setSinkId) c.setSinkId(AE.mainId).then(() => AE.route()).catch(() => { $('#mainNote').textContent = 'The saved output device is not available, so the system default is used.'; });
     AE.route();
     return c;
   },
@@ -1452,6 +1460,30 @@ const AE = {
     bar.style.width = Math.min(100, Math.round(Math.pow(AE.level, 0.5) * 100)) + '%';
   }
 };
+/* main output device */
+async function listOutputs() {
+  const sel = $('#mainDev'), note = $('#mainNote');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { sel.disabled = true; note.textContent = 'This browser cannot list output devices.'; return; }
+  let outs = []; try { outs = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === 'audiooutput' && x.deviceId !== 'default' && x.deviceId !== 'communications'); } catch (e) {}
+  const named = outs.some(x => x.label);
+  $('#mainNames').hidden = named;
+  sel.innerHTML = '<option value="">System default</option>' + outs.map((x, i) => '<option value="' + x.deviceId + '">' + (x.label || 'Output ' + (i + 1)).replace(/</g, '&lt;') + '</option>').join('');
+  sel.value = outs.some(x => x.deviceId === AE.mainId) ? AE.mainId : '';
+  const A = window.AudioContext;
+  if (A && !('setSinkId' in A.prototype)) { sel.disabled = true; note.textContent = 'This browser cannot choose the main output. Set it in your system sound settings, or use the Windows app.'; }
+}
+$('#mainDev').addEventListener('change', async e => {
+  AE.mainId = e.target.value; store.set('booth.mainout', AE.mainId);
+  const c = AE.init(); if (!c) return;
+  try { await c.setSinkId(AE.mainId); AE.wake(); AE.route(); $('#mainNote').textContent = AE.mainId ? 'Main output set. YouTube decks still use the system default.' : 'Using the system default output.'; }
+  catch (err) { $('#mainNote').textContent = 'Could not use that device: ' + err.message; }
+});
+$('#mainNames').addEventListener('click', async () => {
+  try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach(t => t.stop()); } catch (e) { $('#mainNote').textContent = 'Device names need permission to use the audio devices. Nothing is recorded.'; }
+  listOutputs();
+});
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', listOutputs);
+listOutputs();
 $('#hpMode').addEventListener('change', e => {
   AE.mode = e.target.value; AE.init(); AE.wake();
   const dev = AE.mode === 'device';
