@@ -321,7 +321,7 @@ dl.map dd{margin:0;color:var(--dim)}
   <section class="crate" aria-label="Local library">
     <h2>Local library</h2>
     <div class="row">
-      <input type="search" id="libFilter" placeholder="Search title, artist, album, genre, key, BPM, folder…" aria-label="Search library" style="flex:1 1 240px">
+      <input type="search" id="libFilter" placeholder="Search title, artist, album, genre, grouping, year, key, BPM, folder…" aria-label="Search library" style="flex:1 1 240px">
       <button id="libFilterClear" aria-label="Clear search" title="Clear search">×</button>
     </div>
     <div class="status mono" id="libCount" aria-live="polite"></div>
@@ -2489,11 +2489,14 @@ function reqMatches(r) {
   const toks = reqToks(r.text); if (!toks.length) return [];
   const out = [];
   for (const it of lib) {
-    const k = (it.artist || '') + '|' + (it.title || '') + '|' + (it.albumArtist || '') + '|' + it.name;
-    if (it._rk !== k) { it._rk = k; it._rh = ' ' + reqNorm([it.artist, it.title, it.albumArtist, it.name].join(' ')) + ' '; }
+    const k = (it.artist || '') + '|' + (it.title || '') + '|' + (it.albumArtist || '') + '|' + it.name + '|' + (it.grouping || '') + '|' + (it.album || '') + '|' + (it.genre || '') + '|' + (it.year || '');
+    if (it._rk !== k) {
+      it._rk = k; it._rm = ' ' + reqNorm([it.artist, it.title, it.albumArtist, it.name].join(' ')) + ' ';
+      it._rh = it._rm + reqNorm([it.grouping, it.album, it.genre, yearOf(it)].join(' ')) + ' ';
+    }
     if (toks.every(t => it._rh.includes(t))) out.push(it);
   }
-  return out.sort((a, b) => (a.ghost ? 1 : 0) - (b.ghost ? 1 : 0) || a._rh.length - b._rh.length).slice(0, 8);
+  return out.sort((a, b) => (a.ghost ? 1 : 0) - (b.ghost ? 1 : 0) || a._rm.length - b._rm.length).slice(0, 25);
 }
 function reqSave() { store.set('booth.requests', reqs); }
 function reqSoon() { clearTimeout(reqTimer); reqTimer = setTimeout(renderReq, 250); }
@@ -2506,17 +2509,24 @@ function renderReq() {
   const frag = document.createDocumentFragment();
   const btn = (t, title, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.title = title; b.setAttribute('aria-label', title); if (dis) b.disabled = true; b.onclick = fn; return b; };
   reqs.forEach((r, i) => {
-    const m = reqMatches(r), it = m.length ? m[(r.alt || 0) % m.length] : null;
+    const m = reqMatches(r), it = m.length ? (m.find(x => trackKey(x) === r.pick) || m[0]) : null;
     const card = document.createElement('div'); card.className = 'rq' + (r.done ? ' done' : '');
     const t = document.createElement('div'); t.className = 'rqt'; t.textContent = r.text; card.append(t);
     if (r.who) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'From ' + r.who; card.append(w); }
     const mm = document.createElement('div'); mm.className = 'rqm' + (it ? ' hit' : '');
-    mm.textContent = it ? 'In library: ' + labelOf(it) + (m.length > 1 ? '  (' + (((r.alt || 0) % m.length) + 1) + ' of ' + m.length + ')' : '') + (it.ghost ? '  · folder not reconnected' : '') : (lib.length ? 'Not found in the library' : 'Library is empty');
+    const detail = x => [x.grouping, yearOf(x), x.bpm ? Math.round(x.bpm) + ' bpm' : '', x.folder ? x.folder.split('/').slice(-2).join('/') : '', x.ghost ? 'offline' : ''].filter(Boolean).join(' · ');
+    mm.textContent = it ? (m.length > 1 ? m.length + ' matches in the library. Choose one:' : 'In library: ' + labelOf(it) + (it.ghost ? '  · folder not reconnected' : '')) : (lib.length ? 'Not found in the library' : 'Library is empty');
     card.append(mm);
+    if (m.length > 1) {
+      const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Choose which track to use for this request'); sel.style.cssText = 'width:100%;font-size:12px;padding:5px 6px';
+      m.forEach(x => { const o = document.createElement('option'); o.value = trackKey(x); o.textContent = labelOf(x) + (detail(x) ? '  [' + detail(x) + ']' : ''); sel.append(o); });
+      sel.value = trackKey(it);
+      sel.onchange = () => { r.pick = sel.value; reqSave(); renderReq(); };
+      card.append(sel);
+    }
     const bar = document.createElement('div'); bar.className = 'rqb';
     if (it) {
       bar.append(btn('A', 'Load on deck A', () => loadRef(decks.A, { id: it.id }), it.ghost), btn('B', 'Load on deck B', () => loadRef(decks.B, { id: it.id }), it.ghost), btn('Queue', 'Add to the Auto DJ queue', () => appendQueue([it.id]), it.ghost));
-      if (m.length > 1) bar.append(btn('⟳', 'Show the next match', () => { r.alt = ((r.alt || 0) + 1) % m.length; reqSave(); renderReq(); }));
     } else bar.append(btn('Find', 'Search the library for this', () => { const f = $('#libFilter'); f.value = r.text; renderLib(); f.scrollIntoView({ block: 'center' }); }));
     bar.append(btn(r.done ? 'Undo' : '✓ Played', r.done ? 'Mark as not played' : 'Mark as played', () => { r.done = !r.done; reqSave(); renderReq(); }),
       btn('↑', 'Move up', () => { if (i) { [reqs[i - 1], reqs[i]] = [reqs[i], reqs[i - 1]]; reqSave(); renderReq(); } }, i === 0),
@@ -2541,8 +2551,9 @@ function reqAutoDone(title, it) {
     if (r.done) return;
     const toks = reqToks(r.text); if (!toks.length) return;
     const viaTitle = toks.every(t => nt.includes(t));
-    const viaLib = it && reqMatches(r).some(x => x.id === it.id);
-    if (viaTitle || viaLib) { r.done = true; hit = true; }
+    const ms = it ? reqMatches(r) : [], pk = ms.find(x => trackKey(x) === r.pick);
+    const viaLib = it && (pk ? pk.id === it.id : ms.some(x => x.id === it.id));
+    if (pk && it ? viaLib : (viaTitle || viaLib)) { r.done = true; hit = true; }
   });
   if (hit) { reqSave(); renderReq(); }
 }
