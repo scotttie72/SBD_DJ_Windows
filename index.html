@@ -247,8 +247,6 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
 .nsr{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
 .nsr h3{margin:0;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ui)}
 .nsr textarea{background:#0a0b0e;border:1px solid #2a2d36;border-radius:3px;padding:7px 9px;color:var(--fg);font:inherit;font-size:13px;resize:vertical;min-width:0;width:100%}
-.nsr iframe{width:100%;max-width:500px;height:750px;border:none;border-radius:12px;display:block;margin:0 auto;background:#fff}
-.nsr iframe[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -531,10 +529,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
   <div class="row"><button id="reqCopy">Copy</button><button id="reqClearDone">Clear played</button><button id="reqClearAll">Clear all</button></div>
   <div class="nsr" id="nsr">
     <h3>NoSongRequests</h3>
-    <div class="row"><button id="nsrOpen" title="Opens NoSongRequests so you can log in and see your requests">Log in / open</button><button id="nsrEmbed" aria-expanded="false" title="Try to show the site inside Booth">Show here</button></div>
-    <input type="text" id="nsrUrl" placeholder="Your NoSongRequests page link (optional)" aria-label="Your NoSongRequests page link" autocomplete="off">
-    <div class="rqw" id="nsrNote">Log in on the site (the Windows app remembers you), then copy your request list and paste it below.</div>
-    <iframe id="nsrFrame" title="NoSongRequests" hidden allow="payment"></iframe>
+    <div class="rqw">Copy your request list from NoSongRequests and paste it here.</div>
     <textarea id="nsrPaste" rows="4" placeholder="Paste requests here, one per line (song and artist)" aria-label="Paste song requests"></textarea>
     <div class="row"><button id="nsrAdd">Add pasted requests</button></div>
   </div>
@@ -2771,25 +2766,7 @@ $('#reqClearAll').addEventListener('click', e => {
   if (!reqArm) { reqArm = setTimeout(() => { reqArm = 0; b.textContent = 'Clear all'; }, 3000); b.textContent = 'Sure?'; return; }
   clearTimeout(reqArm); reqArm = 0; b.textContent = 'Clear all'; reqs = []; reqSave(); renderReq();
 });
-/* NoSongRequests: no public API, so Booth opens the site for login and turns a pasted list into requests */
-const nsrOk = u => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)nosongrequests\.com$/i.test(x.hostname) ? x.href : ''; } catch (e) { return ''; } };
-const nsrTarget = () => nsrOk($('#nsrUrl').value.trim()) || 'https://nosongrequests.com/';
-$('#nsrUrl').value = store.get('booth.nsrurl', '');
-$('#nsrUrl').addEventListener('change', e => {
-  const v = e.target.value.trim();
-  if (v && !nsrOk(v)) { e.target.value = ''; store.set('booth.nsrurl', ''); return toast('That is not a nosongrequests.com link.'); }
-  store.set('booth.nsrurl', v);
-});
-$('#nsrOpen').addEventListener('click', () => {
-  const w = window.open(nsrTarget(), 'nsr', 'popup=yes,width=1100,height=850');
-  if (!w) $('#nsrNote').textContent = 'Your browser blocked the window. Allow pop-ups for Booth and try again.';
-});
-$('#nsrEmbed').addEventListener('click', e => {
-  const f = $('#nsrFrame'), on = f.hidden; f.hidden = !on; e.currentTarget.setAttribute('aria-expanded', String(on));
-  e.currentTarget.textContent = on ? 'Hide' : 'Show here';
-  if (on) { if (!f.src || f.src === 'about:blank' || f.dataset.src !== nsrTarget()) { f.dataset.src = nsrTarget(); f.src = nsrTarget(); }
-    $('#nsrNote').textContent = 'If this stays blank or says it refused to connect, the site does not allow being shown inside other apps. Use Log in / open instead.'; }
-});
+/* NoSongRequests: paste a copied request list and each line becomes a request */
 $('#nsrAdd').addEventListener('click', () => {
   const box = $('#nsrPaste'); let n = 0, dup = 0;
   box.value.split(/\r?\n/).forEach(raw => {

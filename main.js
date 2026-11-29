@@ -32,17 +32,8 @@ async function createWindow() {
     icon: path.join(ROOT, 'icon-512.png'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
-  const isNsr = u => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)nosongrequests\.com$/i.test(x.hostname); } catch (e) { return false; } };
-  // NoSongRequests opens in its own window with a saved session, so you stay logged in between launches.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isNsr(url)) return { action: 'allow', overrideBrowserWindowOptions: { width: 1100, height: 850, title: 'NoSongRequests', autoHideMenuBar: true, webPreferences: { partition: 'persist:nsr', contextIsolation: true, nodeIntegration: false, sandbox: true } } };
-    shell.openExternal(url); return { action: 'deny' };
-  });
-  app.on('web-contents-created', (e, wc) => {
-    if (wc.getType() !== 'window' || wc === win.webContents) return;
-    wc.setWindowOpenHandler(({ url }) => { if (isNsr(url)) return { action: 'allow' }; shell.openExternal(url); return { action: 'deny' }; });
-    wc.on('will-navigate', (ev, url) => { if (!/^https:/i.test(url)) ev.preventDefault(); });
-  });
+  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(origin)) { e.preventDefault(); shell.openExternal(url); } });
   // Run with a user gesture so the saved music folders reconnect on their own at launch.
   win.webContents.on('did-finish-load', () => {
