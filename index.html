@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Booth</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0d0f13">
+<meta name="theme-color" content="#08090b">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -174,6 +174,68 @@ dl.map dd{margin:0;color:var(--dim)}
 @media (pointer:coarse){button,select,.tb{min-height:44px}input[type=range]{min-height:34px}.eq{gap:10px}}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:no-preference){button{transition:border-color .12s,background .12s}}
+
+/* ---- Pro DJ skin: near-black steel, blue and amber decks, square controls, library under the decks ---- */
+:root{--bg:#07080a;--panel:#121317;--panel-2:#191b21;--line:#262932;--fg:#dde2ea;--dim:#7a8291;--deck-a:#2d9bff;--deck-b:#ff9631;--ui:#2d9bff;--bev:#2a2d36}
+body{padding:8px;background:radial-gradient(1200px 500px at 50% -120px,#10131a,#07080a 70%) fixed,#07080a}
+.shell,.app{gap:8px}
+.app>*{order:10}
+.app>.top,.app>.banner{order:0}.app>.console{order:1}.app>#libPanel{order:2}.app>.autodj{order:3}
+.top{padding:0 4px;align-items:center}
+.top h1{font-size:15px;letter-spacing:.3em;color:var(--ui)}
+.top p{font-size:11px}
+button{background:linear-gradient(#262932,#1a1c22);border:1px solid #30343e;border-bottom-color:#14161a;border-radius:3px;padding:7px 10px;font-size:11px;letter-spacing:.06em;color:#cfd5df;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+button:hover{border-color:var(--ui);color:#fff}
+button:active{background:#14161a;transform:translateY(1px)}
+button.on,.beats .on,.eq button.on{background:linear-gradient(var(--accent,var(--ui)),var(--accent,var(--ui)));border-color:var(--accent,var(--ui));color:#06080b;box-shadow:0 0 10px -2px var(--accent,var(--ui))}
+input[type=text],input[type=number],input[type=password],input[type=search],select{background:#0a0b0e;border:1px solid #2a2d36;border-radius:3px;padding:7px 9px;color:var(--fg)}
+.crate,.mixer,.deck{border-radius:4px;border:1px solid var(--line);background:linear-gradient(#15171c,#101115)}
+.crate{padding:10px;gap:10px}
+.crate h2,.mixer h2{font-size:10px;letter-spacing:.22em;color:var(--ui);border-bottom:1px solid var(--line);padding-bottom:6px}
+.deck{border-top:2px solid var(--accent);padding:10px;gap:8px;box-shadow:0 -1px 14px -8px var(--accent)}
+.deck header{gap:10px;padding-bottom:2px}
+.tag{border-radius:3px;width:30px;height:30px;font-size:16px}
+.title{font-size:13px;color:#fff}
+.time{font-size:22px;color:var(--accent);text-shadow:0 0 12px color-mix(in srgb,var(--accent) 40%,transparent);letter-spacing:.02em}
+.screen{border-radius:3px;border:1px solid #000;aspect-ratio:16/8}
+.localview canvas{background:#000;border-radius:2px;border:1px solid #000}
+.localview .roll{height:84px}.localview .wave{height:64px}
+.tempo{background:#0d0e12;border:1px solid var(--line);border-radius:3px;padding:8px;gap:6px}
+.bpmread,.tempo .pct{color:var(--accent);font-size:18px}
+.item,.rq{border-radius:3px}
+.item{background:#14161b;border:1px solid #1d2027;padding:4px 8px}
+.item:hover{background:#1b1e25}
+.item.now{border-left:3px solid var(--ui)}
+details,.grp{border-radius:3px}
+.grp>summary{font-size:12px}
+#libList{max-height:min(52vh,560px);min-height:280px}
+.mixer{padding:10px;gap:10px;background:linear-gradient(#17191f,#0f1014)}
+.fader input{height:170px}
+/* sliders: thin groove with a square cap */
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;height:22px;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:#050607;border:1px solid #2a2d36;border-radius:2px}
+input[type=range]::-moz-range-track{height:4px;background:#050607;border:1px solid #2a2d36;border-radius:2px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:12px;height:20px;margin-top:-9px;background:linear-gradient(90deg,#3a3e49,#23262d 45%,#3a3e49);border:1px solid #0a0b0d;border-radius:2px;box-shadow:0 0 0 1px #4a4f5c inset,0 0 8px -2px var(--accent,var(--ui))}
+input[type=range]::-moz-range-thumb{width:10px;height:18px;background:#2c2f38;border:1px solid #0a0b0d;border-radius:2px;box-shadow:0 0 0 1px #4a4f5c inset}
+input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
+.fader input{width:24px;height:170px}
+.fader input::-webkit-slider-runnable-track{width:4px;height:auto}
+.fader input::-webkit-slider-thumb{width:22px;height:12px;margin-top:0;margin-left:-9px;background:linear-gradient(#3a3e49,#23262d 45%,#3a3e49)}
+.xf input::-webkit-slider-thumb{width:16px;height:22px;margin-top:-10px;background:linear-gradient(90deg,#4a4f5c,#2a2d34 45%,#4a4f5c)}
+.pro .meter{height:8px;background:#050607;border:1px solid #2a2d36;border-radius:2px}
+/* jog wheel */
+.jogwrap{display:grid;place-items:center;padding:2px 0}
+.jog{position:relative;width:156px;height:156px;border-radius:50%;background:radial-gradient(circle at 50% 50%,#0b0c0f 0 28%,#1b1d24 29% 31%,#12141a 32% 100%);border:2px solid #2a2d36;box-shadow:0 0 0 3px #08090b,0 0 0 4px var(--accent),0 0 18px -4px var(--accent);cursor:grab;touch-action:none;user-select:none;display:grid;place-items:center}
+.jog.grab{cursor:grabbing}
+.jog:focus-visible{outline:2px solid var(--fg);outline-offset:6px}
+.jog .disc{position:absolute;inset:4px;border-radius:50%;background:repeating-conic-gradient(from 0deg,rgba(255,255,255,.035) 0 3deg,transparent 3deg 6deg)}
+.jog .disc::after{content:"";position:absolute;left:50%;top:2px;width:4px;height:26%;margin-left:-2px;border-radius:2px;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.jog .jtxt{position:relative;font-size:12px;color:var(--accent);pointer-events:none}
+.hot button{border-radius:3px;height:30px}
+.hot button.set{background:color-mix(in srgb,var(--accent) 22%,#14161b);color:#fff}
+.toast{border-radius:3px;background:#e9edf4}
+.req{border-radius:4px}
+@media (max-width:980px){.jog{width:120px;height:120px}}
 </style>
 </head>
 <body>
@@ -318,7 +380,7 @@ dl.map dd{margin:0;color:var(--dim)}
     </div>
   </section>
 
-  <section class="crate" aria-label="Local library">
+  <section class="crate" id="libPanel" aria-label="Local library">
     <h2>Local library</h2>
     <div class="row">
       <input type="search" id="libFilter" placeholder="Search title, artist, album, genre, grouping, year, key, BPM, folder…" aria-label="Search library" style="flex:1 1 240px">
@@ -494,6 +556,7 @@ const deckHTML = id => `
     <button data-a="back">−5s</button>
     <button data-a="fwd">+5s</button>
   </div>
+  <div class="jogwrap"><div class="jog" data-r="jog" tabindex="0" role="group" aria-label="Deck ${id} jog wheel. Drag round to scrub, or use the arrow keys."><i class="disc"></i><b class="jtxt mono" data-r="jogtxt"></b></div></div>
   <div class="hot">
     ${[0,1,2,3].map(i => `<button data-hot="${i}">${i + 1}</button>`).join('')}
   </div>
@@ -541,6 +604,33 @@ const deckHTML = id => `
   </div>
 </section>`;
 
+/* jog wheel: spins with the music, drag it round to scrub (one turn is 1.8 s, like a 33 rpm record) */
+function initJog(d) {
+  const jog = $('[data-r="jog"]', d.root), disc = jog.firstElementChild, txt = $('[data-r="jogtxt"]', d.root);
+  d.jogAng = 0; let drag = null, lastSeek = 0;
+  const ang = e => { const r = jog.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
+  jog.addEventListener('pointerdown', e => { if (!d.ready) return; try { jog.setPointerCapture(e.pointerId); } catch (x) {} drag = { a: ang(e), acc: 0 }; jog.classList.add('grab'); e.preventDefault(); });
+  jog.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const a = ang(e); let da = a - drag.a; if (da > 180) da -= 360; if (da < -180) da += 360;
+    drag.a = a; d.jogAng += da; drag.acc += da * 1.8 / 360;
+    const now = performance.now();
+    if (now - lastSeek > 70 && Math.abs(drag.acc) > 0.005) { nudge(d, drag.acc); drag.acc = 0; lastSeek = now; }
+  });
+  const end = () => { if (drag && Math.abs(drag.acc) > 0.005) nudge(d, drag.acc); drag = null; jog.classList.remove('grab'); };
+  jog.addEventListener('pointerup', end); jog.addEventListener('pointercancel', end);
+  jog.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); nudge(d, e.key === 'ArrowLeft' ? -0.2 : 0.2); } });
+  let tshown = '';
+  d.jogTick = dt => {
+    let playing = false; try { playing = d.ready && d.player.getPlayerState() === 1; } catch (e) {}
+    if (!drag && playing) d.jogAng += 200 * dt * actualRate(d);
+    disc.style.transform = 'rotate(' + d.jogAng.toFixed(1) + 'deg)';
+    const t = d.bpm ? Math.round(d.bpm * actualRate(d)) + '' : ''; if (t !== tshown) { tshown = t; txt.textContent = t ? t + ' BPM' : ''; }
+  };
+}
+let jogT = 0;
+function jogLoop(t) { const dt = Math.min(0.1, (t - jogT) / 1000 || 0); jogT = t; for (const k in decks) if (decks[k].jogTick) decks[k].jogTick(dt); requestAnimationFrame(jogLoop); }
+requestAnimationFrame(jogLoop);
 function makeDeck(id) {
   const slot = $('#slot' + id);
   slot.innerHTML = deckHTML(id);
@@ -550,6 +640,7 @@ function makeDeck(id) {
     id, root, r, ready: false, player: null, chan: 1, cue: 0, hot: [null, null, null, null],
     loop: { a: null, b: null, on: false }, eq: { lo: .5, mi: .5, hi: .5, fl: .5 }, pfl: false, ae: null, bpm: 0, taps: [], vid: null, dragging: false, titleShown: '', local: false, ytReady: false, wave: null
   };
+  initJog(d);
   d.lp = makeLocalPlayer(d); d.cv = $('.wave', root); d.rv = $('.roll', root); d.zoom = 6;
   d.cv.addEventListener('pointerdown', e => {
     if (!d.local || !d.ready) return;
@@ -1631,7 +1722,7 @@ function detectBpm(ab) {
   return isFinite(bpm) ? Math.round(bpm * 10) / 10 : 0;
 }
 function buildWave(d, peaks) {
-  const W = 1200, H = 110, acc = d.id === 'A' ? '255,123,58' : '53,214,197';
+  const W = 1200, H = 110, acc = d.id === 'A' ? '45,155,255' : '255,150,49';
   const mk = col => {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d'); g.fillStyle = col;
@@ -1709,7 +1800,7 @@ async function analyzeLocal(d, item) {
 function drawRoll(d, t) {
   const c = d.rv, g = c.getContext('2d'), W = c.width, H = c.height, half = W / 2, pps = W / (2 * d.zoom);
   g.clearRect(0, 0, W, H);
-  const acc = d.id === 'A' ? '255,123,58' : '53,214,197', f = d.fineData;
+  const acc = d.id === 'A' ? '45,155,255' : '255,150,49', f = d.fineData;
   if (f) {
     for (let pass = 0; pass < 2; pass++) {
       g.fillStyle = pass ? 'rgba(' + acc + ',.35)' : 'rgb(' + acc + ')';
