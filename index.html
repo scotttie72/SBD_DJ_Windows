@@ -247,7 +247,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
 .nsr{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
 .nsr h3{margin:0;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ui)}
 .nsr textarea{background:#0a0b0e;border:1px solid #2a2d36;border-radius:3px;padding:7px 9px;color:var(--fg);font:inherit;font-size:13px;resize:vertical;min-width:0;width:100%}
-.nsr iframe{width:100%;height:440px;border:1px solid var(--line);border-radius:3px;background:#fff}
+.nsr iframe{width:100%;max-width:500px;height:750px;border:none;border-radius:12px;display:block;margin:0 auto;background:#fff}
 .nsr iframe[hidden]{display:none}
 </style>
 </head>
@@ -534,7 +534,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
     <div class="row"><button id="nsrOpen" title="Opens NoSongRequests so you can log in and see your requests">Log in / open</button><button id="nsrEmbed" aria-expanded="false" title="Try to show the site inside Booth">Show here</button></div>
     <input type="text" id="nsrUrl" placeholder="Your NoSongRequests page link (optional)" aria-label="Your NoSongRequests page link" autocomplete="off">
     <div class="rqw" id="nsrNote">Log in on the site (the Windows app remembers you), then copy your request list and paste it below.</div>
-    <iframe id="nsrFrame" title="NoSongRequests" hidden referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+    <iframe id="nsrFrame" title="NoSongRequests" hidden allow="payment"></iframe>
     <textarea id="nsrPaste" rows="4" placeholder="Paste requests here, one per line (song and artist)" aria-label="Paste song requests"></textarea>
     <div class="row"><button id="nsrAdd">Add pasted requests</button></div>
   </div>
