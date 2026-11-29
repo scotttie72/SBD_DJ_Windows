@@ -42,6 +42,20 @@ input[type=text],input[type=number],input[type=password],select{background:var(-
 .top p{margin:0;color:var(--dim);font-size:13px}
 .banner{background:#2a2112;border:1px solid #6b5420;border-radius:8px;padding:10px 14px;font-size:13px}
 .banner code{font-family:var(--font-num);background:#0d0f13;padding:1px 6px;border-radius:4px}
+.shell{max-width:1640px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.shell>.app{max-width:none;margin:0;min-width:0}
+.shell.noreq{grid-template-columns:minmax(0,1fr)}.shell.noreq>.req{display:none}
+.req{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;min-width:0}
+.req h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.req h2 span{font-size:12px;color:var(--dim);font-weight:500;letter-spacing:0;text-transform:none}
+.req .rqadd{display:grid;gap:8px}
+.rqlist{display:grid;gap:8px}
+.rq{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:grid;gap:6px;background:var(--panel-2);min-width:0}
+.rq.done{opacity:.5}.rq.done .rqt{text-decoration:line-through}
+.rqt{font-weight:600;overflow-wrap:anywhere}.rqw{color:var(--dim);font-size:12px}
+.rqm{font-size:12px;color:var(--dim);overflow-wrap:anywhere}.rqm.hit{color:var(--fg)}
+.rqb{display:flex;flex-wrap:wrap;gap:4px}.rqb button{padding:4px 8px;font-size:11px}
+@media (max-width:1100px){.shell{grid-template-columns:minmax(0,1fr)}.req{position:static;max-height:none}}
 .console{display:grid;grid-template-columns:minmax(0,1fr) 230px minmax(0,1fr);gap:16px;align-items:start}
 @media (max-width:980px){.console{grid-template-columns:minmax(0,1fr)}}
 
@@ -163,10 +177,12 @@ dl.map dd{margin:0;color:var(--dim)}
 </style>
 </head>
 <body>
+<div class="shell" id="shell">
 <div class="app">
   <div class="top">
     <h1>Booth</h1>
     <p>Two decks and a crossfader for YouTube and YouTube Music tracks.</p>
+    <button id="reqToggle" aria-pressed="true" style="margin-left:auto">Requests</button>
   </div>
   <div class="banner" id="fileBanner" hidden>
     You opened this as a local file. YouTube refuses to play embeds from <code>file://</code>. In this folder run <code>python3 -m http.server 8000</code>, then open <code>http://localhost:8000/booth.html</code>.
@@ -417,6 +433,16 @@ dl.map dd{margin:0;color:var(--dim)}
     <div class="list" id="crateList"></div>
     <p class="keys">Keyboard shortcuts can be changed in the Keyboard and help panel. Click an empty hot cue to set it, click again to jump, Shift-click to clear.</p>
   </section>
+</div>
+<aside class="crate req" id="reqPanel" aria-label="Song requests">
+  <h2>Requests <span id="reqCount"></span></h2>
+  <form class="rqadd" id="reqForm">
+    <input type="text" id="reqText" placeholder="Song or artist requested" aria-label="Requested song or artist" autocomplete="off">
+    <div class="row"><input type="text" id="reqWho" placeholder="From (optional)" aria-label="Who requested it" autocomplete="off" style="flex:1 1 100px"><button type="submit">Add</button></div>
+  </form>
+  <div class="rqlist" id="reqList"></div>
+  <div class="row"><button id="reqCopy">Copy</button><button id="reqClearDone">Clear played</button><button id="reqClearAll">Clear all</button></div>
+</aside>
 </div>
 <div class="toast" id="toast" hidden></div>
 <div id="yt-L-wrap" class="offscreen" aria-hidden="true"></div>
@@ -2050,7 +2076,7 @@ function dropGhosts(ids) { const ok = ids.filter(i => !(libById[i] && libById[i]
 function autoFrom(ids) { ids = dropGhosts(ids); if (!ids.length) return toast('Nothing to play.'); stopAuto(); playlistReady(ids); startAuto(); }
 function renderLib() {
   const el = $('#libList'); libAnchor = null;
-  refreshGroupingFilter(); refreshYearFilter();
+  refreshGroupingFilter(); refreshYearFilter(); reqSoon();
   remotePushLib(); updateSelUi();
   if (!lib.length) { el.innerHTML = '<div class="empty">Open a folder of music or add files. Tracks stay on this device and play offline.</div>'; return; }
   const list = libFiltered();
@@ -2425,12 +2451,96 @@ $('#crLoad').addEventListener('click', () => {
 });
 renderCrateSel();
 
+/* ---------- song requests ---------- */
+var reqs = store.get('booth.requests', []), reqTimer = 0, reqArm = 0;
+const reqNorm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/['\u2019\u2018`]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const REQ_STOP = new Set(['the', 'a', 'by', 'feat', 'ft', 'featuring', 'and']);
+const reqToks = s => reqNorm(s).split(' ').filter(t => t && !REQ_STOP.has(t));
+function reqMatches(r) {
+  const toks = reqToks(r.text); if (!toks.length) return [];
+  const out = [];
+  for (const it of lib) {
+    const k = (it.artist || '') + '|' + (it.title || '') + '|' + (it.albumArtist || '') + '|' + it.name;
+    if (it._rk !== k) { it._rk = k; it._rh = ' ' + reqNorm([it.artist, it.title, it.albumArtist, it.name].join(' ')) + ' '; }
+    if (toks.every(t => it._rh.includes(t))) out.push(it);
+  }
+  return out.sort((a, b) => (a.ghost ? 1 : 0) - (b.ghost ? 1 : 0) || a._rh.length - b._rh.length).slice(0, 8);
+}
+function reqSave() { store.set('booth.requests', reqs); }
+function reqSoon() { clearTimeout(reqTimer); reqTimer = setTimeout(renderReq, 250); }
+function renderReq() {
+  const box = $('#reqList'); if (!box) return;
+  const waiting = reqs.filter(r => !r.done).length;
+  $('#reqCount').textContent = waiting + ' waiting';
+  $('#reqToggle').textContent = 'Requests' + (waiting ? ' (' + waiting + ')' : '');
+  if (!reqs.length) { box.innerHTML = '<div class="empty">No requests yet. Type what someone asked for and press Enter.</div>'; return; }
+  const frag = document.createDocumentFragment();
+  const btn = (t, title, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.title = title; b.setAttribute('aria-label', title); if (dis) b.disabled = true; b.onclick = fn; return b; };
+  reqs.forEach((r, i) => {
+    const m = reqMatches(r), it = m.length ? m[(r.alt || 0) % m.length] : null;
+    const card = document.createElement('div'); card.className = 'rq' + (r.done ? ' done' : '');
+    const t = document.createElement('div'); t.className = 'rqt'; t.textContent = r.text; card.append(t);
+    if (r.who) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'From ' + r.who; card.append(w); }
+    const mm = document.createElement('div'); mm.className = 'rqm' + (it ? ' hit' : '');
+    mm.textContent = it ? 'In library: ' + labelOf(it) + (m.length > 1 ? '  (' + (((r.alt || 0) % m.length) + 1) + ' of ' + m.length + ')' : '') + (it.ghost ? '  · folder not reconnected' : '') : (lib.length ? 'Not found in the library' : 'Library is empty');
+    card.append(mm);
+    const bar = document.createElement('div'); bar.className = 'rqb';
+    if (it) {
+      bar.append(btn('A', 'Load on deck A', () => loadRef(decks.A, { id: it.id }), it.ghost), btn('B', 'Load on deck B', () => loadRef(decks.B, { id: it.id }), it.ghost), btn('Queue', 'Add to the Auto DJ queue', () => appendQueue([it.id]), it.ghost));
+      if (m.length > 1) bar.append(btn('⟳', 'Show the next match', () => { r.alt = ((r.alt || 0) + 1) % m.length; reqSave(); renderReq(); }));
+    } else bar.append(btn('Find', 'Search the library for this', () => { const f = $('#libFilter'); f.value = r.text; renderLib(); f.scrollIntoView({ block: 'center' }); }));
+    bar.append(btn(r.done ? 'Undo' : '✓ Played', r.done ? 'Mark as not played' : 'Mark as played', () => { r.done = !r.done; reqSave(); renderReq(); }),
+      btn('↑', 'Move up', () => { if (i) { [reqs[i - 1], reqs[i]] = [reqs[i], reqs[i - 1]]; reqSave(); renderReq(); } }, i === 0),
+      btn('↓', 'Move down', () => { if (i < reqs.length - 1) { [reqs[i + 1], reqs[i]] = [reqs[i], reqs[i + 1]]; reqSave(); renderReq(); } }, i === reqs.length - 1),
+      btn('×', 'Remove this request', () => { reqs.splice(i, 1); reqSave(); renderReq(); }));
+    card.append(bar); frag.append(card);
+  });
+  box.replaceChildren(frag);
+}
+function reqAdd(text, who) {
+  text = text.trim().replace(/\s+/g, ' '); if (!text) return false;
+  const n = reqNorm(text);
+  if (reqs.some(r => !r.done && reqNorm(r.text) === n)) { toast('That one is already on the list.'); return false; }
+  reqs.push({ id: Date.now() + Math.random(), text, who: (who || '').trim(), done: false, alt: 0 });
+  if (reqs.length > 300) reqs.shift();
+  reqSave(); renderReq(); return true;
+}
+/* a request is ticked off by itself when its song becomes audible in the mix */
+function reqAutoDone(title, it) {
+  const nt = ' ' + reqNorm(title) + ' '; let hit = false;
+  reqs.forEach(r => {
+    if (r.done) return;
+    const toks = reqToks(r.text); if (!toks.length) return;
+    const viaTitle = toks.every(t => nt.includes(t));
+    const viaLib = it && reqMatches(r).some(x => x.id === it.id);
+    if (viaTitle || viaLib) { r.done = true; hit = true; }
+  });
+  if (hit) { reqSave(); renderReq(); }
+}
+$('#reqForm').addEventListener('submit', e => { e.preventDefault(); if (reqAdd($('#reqText').value, $('#reqWho').value)) { $('#reqText').value = ''; $('#reqText').focus(); } });
+$('#reqCopy').addEventListener('click', () => {
+  const txt = reqs.filter(r => !r.done).map(r => r.text + (r.who ? ' (' + r.who + ')' : '')).join('\n');
+  if (!txt) return toast('Nothing waiting.');
+  (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Request list copied.'), () => toast('Could not copy.'));
+});
+$('#reqClearDone').addEventListener('click', () => { reqs = reqs.filter(r => !r.done); reqSave(); renderReq(); });
+$('#reqClearAll').addEventListener('click', e => {
+  const b = e.currentTarget;
+  if (!reqArm) { reqArm = setTimeout(() => { reqArm = 0; b.textContent = 'Clear all'; }, 3000); b.textContent = 'Sure?'; return; }
+  clearTimeout(reqArm); reqArm = 0; b.textContent = 'Clear all'; reqs = []; reqSave(); renderReq();
+});
+function reqShow(on) { $('#shell').classList.toggle('noreq', !on); $('#reqToggle').setAttribute('aria-pressed', String(on)); store.set('booth.reqshow', on); }
+$('#reqToggle').addEventListener('click', () => reqShow($('#shell').classList.contains('noreq')));
+reqShow(store.get('booth.reqshow', true));
+renderReq();
+
 let setLog = store.get('booth.setlog', []);
 function logSet(d) {
   const it = d.local ? d.lp.current() : null;
   setLog.push({ t: Date.now(), deck: d.id, title: d.titleShown, bpm: d.bpm || 0, key: it && it.key || '', path: it ? it.path : '', vid: !d.local && d.vid ? d.vid : '' });
   if (setLog.length > 500) setLog.shift();
   store.set('booth.setlog', setLog); renderSet();
+  reqAutoDone(d.titleShown || '', it);
 }
 const hhmm = t => { const x = new Date(t); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
 function renderSet() {
