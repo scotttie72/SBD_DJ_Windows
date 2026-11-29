@@ -440,6 +440,7 @@ dl.map dd{margin:0;color:var(--dim)}
   <h2>Requests <span id="reqCount"></span></h2>
   <form class="rqadd" id="reqForm">
     <input type="text" id="reqText" placeholder="Song or artist requested" aria-label="Requested song or artist" autocomplete="off">
+    <select id="reqGrp" aria-label="Only tracks with this grouping tag" title="Optional. Limits the match to one grouping tag. With no song typed, any track from that grouping can be picked."><option value="">Any grouping</option></select>
     <div class="row"><input type="text" id="reqWho" placeholder="From (optional)" aria-label="Who requested it" autocomplete="off" style="flex:1 1 100px"><button type="submit">Add</button></div>
   </form>
   <div class="rqlist" id="reqList"></div>
@@ -2485,23 +2486,51 @@ var reqs = store.get('booth.requests', []), reqTimer = 0, reqArm = 0;
 const reqNorm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/['\u2019\u2018`]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const REQ_STOP = new Set(['the', 'a', 'by', 'feat', 'ft', 'featuring', 'and']);
 const reqToks = s => reqNorm(s).split(' ').filter(t => t && !REQ_STOP.has(t));
+/* Title and artist only, whole words first, then word starts. Grouping is a separate filter, never mixed into the text search. */
+function reqIndex(it) {
+  const k = (it.artist || '') + '|' + (it.title || '') + '|' + (it.albumArtist || '') + '|' + it.name;
+  if (it._rk === k) return;
+  it._rk = k;
+  it._rw = reqNorm([it.artist, it.title, it.albumArtist, it.name].join(' ')).split(' ').filter(Boolean);
+  it._rws = new Set(it._rw);
+  it._rt = reqNorm(it.title || it.name);
+  it._ra = reqNorm((it.artist || '') + ' ' + (it.title || it.name));
+}
 function reqMatches(r) {
-  const toks = reqToks(r.text); if (!toks.length) return [];
-  const out = [];
+  const toks = reqToks(r.text), grp = r.grouping || '', qn = reqNorm(r.text);
+  if (!toks.length && !grp) return [];
+  const scored = [];
   for (const it of lib) {
-    const k = (it.artist || '') + '|' + (it.title || '') + '|' + (it.albumArtist || '') + '|' + it.name + '|' + (it.grouping || '') + '|' + (it.album || '') + '|' + (it.genre || '') + '|' + (it.year || '');
-    if (it._rk !== k) {
-      it._rk = k; it._rm = ' ' + reqNorm([it.artist, it.title, it.albumArtist, it.name].join(' ')) + ' ';
-      it._rh = it._rm + reqNorm([it.grouping, it.album, it.genre, yearOf(it)].join(' ')) + ' ';
-    }
-    if (toks.every(t => it._rh.includes(t))) out.push(it);
+    if (grp && it.grouping !== grp) continue;
+    if (!toks.length) { scored.push([3, it]); continue; }
+    reqIndex(it);
+    let sc;
+    if (it._rt === qn || it._ra === qn || it._ra === toks.join(' ')) sc = 0;
+    else if (toks.every(t => it._rws.has(t))) sc = 1;
+    else if (toks.every(t => it._rw.some(w => w.startsWith(t)))) sc = 2;
+    else continue;
+    scored.push([sc, it]);
   }
-  return out.sort((a, b) => (a.ghost ? 1 : 0) - (b.ghost ? 1 : 0) || a._rm.length - b._rm.length).slice(0, 25);
+  if (!scored.length && !grp && qn) {
+    const g = reqGroupings().find(x => reqNorm(x) === qn);
+    if (g) lib.forEach(it => { if (it.grouping === g) scored.push([3, it]); });
+  }
+  return scored.sort((a, b) => a[0] - b[0] || (a[1].ghost ? 1 : 0) - (b[1].ghost ? 1 : 0) || labelOf(a[1]).localeCompare(labelOf(b[1]), undefined, { numeric: true, sensitivity: 'base' })).slice(0, 1500).map(x => x[1]);
+}
+const reqPicked = (r, m) => (r.pick && m.find(x => trackKey(x) === r.pick)) || null;
+function reqGroupings() { return [...new Set(lib.map(x => x.grouping).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })); }
+function reqFillGrp(sel, cur) {
+  const gs = reqGroupings(); sel.innerHTML = '';
+  const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); };
+  add('', gs.length ? 'Any grouping' : 'No grouping tags'); gs.forEach(g => add(g, g));
+  if (cur && !gs.includes(cur)) add(cur, cur);
+  sel.value = cur || ''; sel.disabled = !gs.length && !cur;
 }
 function reqSave() { store.set('booth.requests', reqs); }
 function reqSoon() { clearTimeout(reqTimer); reqTimer = setTimeout(renderReq, 250); }
 function renderReq() {
   const box = $('#reqList'); if (!box) return;
+  reqFillGrp($('#reqGrp'), $('#reqGrp').value);
   const waiting = reqs.filter(r => !r.done).length;
   $('#reqCount').textContent = waiting + ' waiting';
   $('#reqToggle').textContent = 'Requests' + (waiting ? ' (' + waiting + ')' : '');
@@ -2509,25 +2538,31 @@ function renderReq() {
   const frag = document.createDocumentFragment();
   const btn = (t, title, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.title = title; b.setAttribute('aria-label', title); if (dis) b.disabled = true; b.onclick = fn; return b; };
   reqs.forEach((r, i) => {
-    const m = reqMatches(r), it = m.length ? (m.find(x => trackKey(x) === r.pick) || m[0]) : null;
+    const m = reqMatches(r), pk = reqPicked(r, m), it = pk || (m.length === 1 ? m[0] : null);
     const card = document.createElement('div'); card.className = 'rq' + (r.done ? ' done' : '');
-    const t = document.createElement('div'); t.className = 'rqt'; t.textContent = r.text; card.append(t);
+    const t = document.createElement('div'); t.className = 'rqt'; t.textContent = r.text || 'Any song' + (r.grouping ? ' from ' + r.grouping : ''); card.append(t);
     if (r.who) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'From ' + r.who; card.append(w); }
     const mm = document.createElement('div'); mm.className = 'rqm' + (it ? ' hit' : '');
     const detail = x => [x.grouping, yearOf(x), x.bpm ? Math.round(x.bpm) + ' bpm' : '', x.folder ? x.folder.split('/').slice(-2).join('/') : '', x.ghost ? 'offline' : ''].filter(Boolean).join(' · ');
-    mm.textContent = it ? (m.length > 1 ? m.length + ' matches in the library. Choose one:' : 'In library: ' + labelOf(it) + (it.ghost ? '  · folder not reconnected' : '')) : (lib.length ? 'Not found in the library' : 'Library is empty');
+    mm.textContent = m.length > 1 ? m.length + (m.length >= 1500 ? '+' : '') + ' matches in the library.' + (it ? ' Using the one chosen below.' : ' Choose which one to play:') : it ? 'In library: ' + labelOf(it) + (it.ghost ? '  · folder not reconnected' : '') : (lib.length ? 'Not found in the library' : 'Library is empty');
     card.append(mm);
+    if (reqGroupings().length || r.grouping) {
+      const gs = document.createElement('select'); gs.setAttribute('aria-label', 'Only tracks with this grouping tag'); gs.style.cssText = 'width:100%;font-size:12px;padding:5px 6px';
+      reqFillGrp(gs, r.grouping); gs.onchange = () => { r.grouping = gs.value; r.pick = ''; reqSave(); renderReq(); };
+      card.append(gs);
+    }
     if (m.length > 1) {
       const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Choose which track to use for this request'); sel.style.cssText = 'width:100%;font-size:12px;padding:5px 6px';
+      { const o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Choose a track…'; sel.append(o0); }
       m.forEach(x => { const o = document.createElement('option'); o.value = trackKey(x); o.textContent = labelOf(x) + (detail(x) ? '  [' + detail(x) + ']' : ''); sel.append(o); });
-      sel.value = trackKey(it);
+      sel.value = it ? trackKey(it) : '';
       sel.onchange = () => { r.pick = sel.value; reqSave(); renderReq(); };
       card.append(sel);
     }
     const bar = document.createElement('div'); bar.className = 'rqb';
     if (it) {
       bar.append(btn('A', 'Load on deck A', () => loadRef(decks.A, { id: it.id }), it.ghost), btn('B', 'Load on deck B', () => loadRef(decks.B, { id: it.id }), it.ghost), btn('Queue', 'Add to the Auto DJ queue', () => appendQueue([it.id]), it.ghost));
-    } else bar.append(btn('Find', 'Search the library for this', () => { const f = $('#libFilter'); f.value = r.text; renderLib(); f.scrollIntoView({ block: 'center' }); }));
+    } else if (m.length <= 1) bar.append(btn('Find', 'Search the library for this', () => { const f = $('#libFilter'); f.value = r.text || r.grouping; renderLib(); f.scrollIntoView({ block: 'center' }); }));
     bar.append(btn(r.done ? 'Undo' : '✓ Played', r.done ? 'Mark as not played' : 'Mark as played', () => { r.done = !r.done; reqSave(); renderReq(); }),
       btn('↑', 'Move up', () => { if (i) { [reqs[i - 1], reqs[i]] = [reqs[i], reqs[i - 1]]; reqSave(); renderReq(); } }, i === 0),
       btn('↓', 'Move down', () => { if (i < reqs.length - 1) { [reqs[i + 1], reqs[i]] = [reqs[i], reqs[i + 1]]; reqSave(); renderReq(); } }, i === reqs.length - 1),
@@ -2536,11 +2571,11 @@ function renderReq() {
   });
   box.replaceChildren(frag);
 }
-function reqAdd(text, who) {
-  text = text.trim().replace(/\s+/g, ' '); if (!text) return false;
+function reqAdd(text, who, grp) {
+  text = text.trim().replace(/\s+/g, ' '); grp = grp || ''; if (!text && !grp) return false;
   const n = reqNorm(text);
-  if (reqs.some(r => !r.done && reqNorm(r.text) === n)) { toast('That one is already on the list.'); return false; }
-  reqs.push({ id: Date.now() + Math.random(), text, who: (who || '').trim(), done: false, alt: 0 });
+  if (text && reqs.some(r => !r.done && reqNorm(r.text) === n && (r.grouping || '') === grp)) { toast('That one is already on the list.'); return false; }
+  reqs.push({ id: Date.now() + Math.random(), text, who: (who || '').trim(), grouping: grp, pick: '', done: false });
   if (reqs.length > 300) reqs.shift();
   reqSave(); renderReq(); return true;
 }
@@ -2549,17 +2584,18 @@ function reqAutoDone(title, it) {
   const nt = ' ' + reqNorm(title) + ' '; let hit = false;
   reqs.forEach(r => {
     if (r.done) return;
-    const toks = reqToks(r.text); if (!toks.length) return;
-    const viaTitle = toks.every(t => nt.includes(t));
+    const toks = reqToks(r.text);
+    const viaTitle = toks.length > 0 && !r.grouping && toks.every(t => (' ' + nt).includes(' ' + t));
     const ms = it ? reqMatches(r) : [], pk = ms.find(x => trackKey(x) === r.pick);
     const viaLib = it && (pk ? pk.id === it.id : ms.some(x => x.id === it.id));
+    if (!toks.length && !pk) return;
     if (pk && it ? viaLib : (viaTitle || viaLib)) { r.done = true; hit = true; }
   });
   if (hit) { reqSave(); renderReq(); }
 }
-$('#reqForm').addEventListener('submit', e => { e.preventDefault(); if (reqAdd($('#reqText').value, $('#reqWho').value)) { $('#reqText').value = ''; $('#reqText').focus(); } });
+$('#reqForm').addEventListener('submit', e => { e.preventDefault(); if (reqAdd($('#reqText').value, $('#reqWho').value, $('#reqGrp').value)) { $('#reqText').value = ''; $('#reqText').focus(); } });
 $('#reqCopy').addEventListener('click', () => {
-  const txt = reqs.filter(r => !r.done).map(r => r.text + (r.who ? ' (' + r.who + ')' : '')).join('\n');
+  const txt = reqs.filter(r => !r.done).map(r => (r.text || 'Any song') + (r.grouping ? ' [' + r.grouping + ']' : '') + (r.who ? ' (' + r.who + ')' : '')).join('\n');
   if (!txt) return toast('Nothing waiting.');
   (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Request list copied.'), () => toast('Could not copy.'));
 });
