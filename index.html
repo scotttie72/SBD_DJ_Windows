@@ -346,6 +346,7 @@ dl.map dd{margin:0;color:var(--dim)}
     <div class="row">
       <select id="crSel" aria-label="Saved crates" style="flex:1 1 140px"><option value="">Crates…</option></select>
       <input type="text" id="crName" placeholder="Crate name" aria-label="Crate name" style="flex:1 1 120px">
+      <button id="crNew" title="Create an empty crate with the name typed here, then use Add to crate to fill it">New crate</button>
       <button id="crSaveQ" title="Save the Auto DJ queue as a crate">Save queue</button>
       <button id="crSaveL" title="Save the ticked tracks, or everything shown if none are ticked, as a new crate">Save as crate</button>
       <button id="crLoad">Load to Auto DJ</button>
@@ -391,8 +392,8 @@ dl.map dd{margin:0;color:var(--dim)}
   </section>
 
   <section class="crate ctl" aria-label="Controllers">
-    <h2>Controllers</h2>
-    <div class="ctlcols">
+    <h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px">Controllers <button id="ctlMin" aria-expanded="true" aria-controls="ctlBody" title="Hide or show the controller settings">Minimize</button></h2>
+    <div class="ctlcols" id="ctlBody">
       <div class="ctlcol">
         <h3>Game controller</h3>
         <div class="status mono" id="padStatus">No game controller. Connect one and press any button.</div>
@@ -429,6 +430,7 @@ dl.map dd{margin:0;color:var(--dim)}
     <div class="add">
       <input type="text" id="crateInput" placeholder="Paste a YouTube or YouTube Music link, or a playlist link" aria-label="Add to crate">
       <button id="crateAdd">Add</button>
+      <button id="crateClear" title="Remove every item from this crate. Your saved library crates are not affected.">Clear crate</button>
     </div>
     <div class="list" id="crateList"></div>
     <p class="keys">Keyboard shortcuts can be changed in the Keyboard and help panel. Click an empty hot cue to set it, click again to jump, Shift-click to clear.</p>
@@ -864,7 +866,8 @@ $('#volB').addEventListener('input', e => { decks.B.chan = e.target.value / 100;
 $('#volM').addEventListener('input', e => { mix.master = e.target.value / 100; applyVol(); });
 $('#xf').addEventListener('input', e => { mix.xf = e.target.value / 1000; fadeLabel(); applyVol(); });
 $('#curve').addEventListener('change', e => { mix.curve = e.target.value; applyVol(); });
-$('#fadeSecs').addEventListener('change', e => { mix.fadeSecs = +e.target.value; });
+$('#fadeSecs').addEventListener('change', e => { mix.fadeSecs = +e.target.value; store.set('booth.fadesecs', mix.fadeSecs); });
+{ const fs = store.get('booth.fadesecs', 8), sel = $('#fadeSecs'); if ([...sel.options].some(o => +o.value === fs)) { sel.value = String(fs); mix.fadeSecs = fs; } }
 function setXf(x) { mix.xf = Math.min(1, Math.max(0, x)); $('#xf').value = Math.round(mix.xf * 1000); fadeLabel(); applyVol(); }
 function fadeLabel() { $('#autoFade').textContent = mix.xf < 0.5 ? 'Fade to B' : 'Fade to A'; }
 let fadeTimer = 0;
@@ -908,6 +911,12 @@ function crateAddFromInput() {
   $('#crateInput').value = ''; addCrate(ref.id);
 }
 $('#crateAdd').addEventListener('click', crateAddFromInput);
+$('#crateClear').addEventListener('click', e => {
+  const b = e.currentTarget;
+  if (!crate.length) return toast('The crate is already empty.');
+  if (b.dataset.armed) { clearTimeout(+b.dataset.armed); delete b.dataset.armed; b.textContent = 'Clear crate'; const n = crate.length; crate.length = 0; store.set('booth.crate', crate); renderCrate(); return toast('Cleared ' + n + ' items from the crate.'); }
+  b.textContent = 'Remove ' + crate.length + '? Click again'; b.dataset.armed = setTimeout(() => { delete b.dataset.armed; b.textContent = 'Clear crate'; }, 3000);
+});
 $('#crateInput').addEventListener('keydown', e => { if (e.key === 'Enter') crateAddFromInput(); });
 
 /* ---------- keyboard ---------- */
@@ -2074,6 +2083,20 @@ function groupKey(it) {
 }
 function dropGhosts(ids) { const ok = ids.filter(i => !(libById[i] && libById[i].ghost)); if (ok.length < ids.length) toast((ids.length - ok.length) + ' tracks skipped because their folder is not reconnected yet.'); return ok; }
 function autoFrom(ids) { ids = dropGhosts(ids); if (!ids.length) return toast('Nothing to play.'); stopAuto(); playlistReady(ids); startAuto(); }
+/* rows are added as you scroll, so the whole library is reachable without a cap */
+function lazyRows(box, items, size = 150) {
+  let n = 0;
+  const sent = document.createElement('div'); sent.style.height = '1px';
+  const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) more(); }, { root: $('#libList'), rootMargin: '600px' });
+  function more() {
+    const f = document.createDocumentFragment();
+    items.slice(n, n + size).forEach(it => f.append(rowFor(it))); n += size;
+    box.insertBefore(f, sent);
+    if (n >= items.length) { io.disconnect(); sent.remove(); } else { io.unobserve(sent); io.observe(sent); }
+  }
+  box.append(sent); more();
+  if (n < items.length) io.observe(sent);
+}
 function renderLib() {
   const el = $('#libList'); libAnchor = null;
   refreshGroupingFilter(); refreshYearFilter(); reqSoon();
@@ -2083,9 +2106,7 @@ function renderLib() {
   if (!list.length) { el.innerHTML = '<div class="empty">No tracks match that search.</div>'; return; }
   const frag = document.createDocumentFragment();
   if (libGroup === 'none') {
-    list.slice(0, 300).forEach(it => frag.append(rowFor(it)));
-    if (list.length > 300) { const m = document.createElement('div'); m.className = 'empty'; m.textContent = 'Showing the first 300 of ' + list.length + '. Use the filter or grouping to narrow the list.'; frag.append(m); }
-    el.replaceChildren(frag); return;
+    el.replaceChildren(); lazyRows(el, list); return;
   }
   const groups = new Map();
   list.forEach(it => {
@@ -2116,8 +2137,7 @@ function renderLib() {
     const body = document.createElement('div'); body.className = 'gb';
     const fill = () => {
       if (body.childElementCount) return;
-      items.slice(0, 200).forEach(it => body.append(rowFor(it)));
-      if (items.length > 200) { const m = document.createElement('div'); m.className = 'empty'; m.textContent = 'Showing the first 200 of ' + items.length + '. Use the filter to narrow the list.'; body.append(m); }
+      lazyRows(body, items);
     };
     det.open = k in libOpenState ? libOpenState[k] : openAll;
     if (det.open) fill();
@@ -2174,6 +2194,9 @@ $('#libAuto').addEventListener('click', () => {
   autoFrom(ids);
 });
 renderLib();
+{ const b = $('#ctlMin'), body = $('#ctlBody');
+  const set = min => { body.hidden = min; b.textContent = min ? 'Show' : 'Minimize'; b.setAttribute('aria-expanded', String(!min)); store.set('booth.ctlmin', min); };
+  b.addEventListener('click', () => set(!body.hidden)); set(store.get('booth.ctlmin', false)); }
 
 /* ---------- phone remote (Windows app only) ---------- */
 var remote = { on: false, last: '' };
@@ -2432,6 +2455,12 @@ function saveCrateAs(ids) {
   if (!ids.length) return toast('Nothing to save yet.');
   crates[name] = ids.map(refOf); store.set('booth.crates', crates); renderCrateSel(name); toast('Saved crate ' + name + '.');
 }
+$('#crNew').addEventListener('click', () => {
+  const name = $('#crName').value.trim();
+  if (!name) return toast('Type a name for the new crate first.');
+  if (crates[name]) { renderCrateSel(name); return toast('A crate called ' + name + ' already exists. It is selected now.'); }
+  crates[name] = []; store.set('booth.crates', crates); renderCrateSel(name); toast('Created crate ' + name + '. Tick tracks and press Add to crate.');
+});
 $('#crSaveQ').addEventListener('click', () => saveCrateAs(auto.queue.slice()));
 $('#crSaveL').addEventListener('click', () => saveCrateAs(libTargets()));
 $('#crSel').addEventListener('change', e => { $('#crName').value = e.target.value; });
