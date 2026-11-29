@@ -236,6 +236,14 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
 .toast{border-radius:3px;background:#e9edf4}
 .req{border-radius:4px}
 @media (max-width:980px){.jog{width:120px;height:120px}}
+.pvbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#0d0e12;border:1px solid var(--ui);border-radius:3px;padding:6px 8px}
+.pvbar[hidden]{display:none}
+.pvname{flex:1 1 180px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.pvbar input[type=range]{flex:2 1 160px;min-width:0}
+.pvlvl{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+.pvlvl input{width:90px;flex:none}
+.pvbar .la{color:var(--deck-a)}.pvbar .lb{color:var(--deck-b)}
+.item .pv{padding:4px 8px;min-width:30px}.item .pv.on,.rqb .pv.on{background:var(--ui);color:#06080b;border-color:var(--ui)}
 </style>
 </head>
 <body>
@@ -387,6 +395,15 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
       <button id="libFilterClear" aria-label="Clear search" title="Clear search">×</button>
     </div>
     <div class="status mono" id="libCount" aria-live="polite"></div>
+    <div class="pvbar" id="pvBar" hidden>
+      <button id="pvStop" title="Stop the preview">■ Stop</button>
+      <span class="pvname" id="pvName"></span>
+      <input type="range" id="pvSeek" min="0" max="1000" value="0" aria-label="Preview position">
+      <span class="mono dim" id="pvTime">0:00</span>
+      <label class="pvlvl">Level<input type="range" id="pvLvl" min="0" max="100" value="80" aria-label="Preview level"></label>
+      <button id="pvA" class="la" title="Load the previewed track on deck A">Load A</button>
+      <button id="pvB" class="lb" title="Load the previewed track on deck B">Load B</button>
+    </div>
     <div class="row" id="selBar">
       <button id="selShown" title="Tick every track that matches the search">Select shown</button>
       <button id="selNone">Clear selection</button>
@@ -2138,6 +2155,46 @@ function appendQueue(ids) {
   auto.queue.push(...add); renderQueue(); setStatus(add.length + ' tracks added to the queue (' + auto.queue.length + ' total).');
   toast(add.length + ' added to the Auto DJ queue.');
 }
+/* preview (pre-listen): plays a library track through the headphone output only, never the main mix */
+const PV = {
+  el: null, url: null, item: null, lvl: store.get('booth.pvlvl', 0.8),
+  playing() { return !!(PV.el && PV.item && !PV.el.paused); },
+  async play(it) {
+    if (!it || it.ghost || !it.file || typeof it.file.slice !== 'function') return toast('Reconnect your music folder to preview this track.');
+    if (PV.item === it && PV.playing()) return PV.stop();
+    if (AE.mode === 'off') return toast('Turn on the headphone output first (Output panel, Headphone output). Previews never play through the main output.');
+    if (AE.mode === 'device' && !AE.devId) return toast('Choose your headphone device first, so the preview does not come out of the main speakers.');
+    const c = AE.init(); if (!c) return toast('This browser cannot preview.');
+    AE.wake();
+    if (!PV.el) {
+      PV.el = new Audio(); PV.el.preload = 'auto';
+      PV.gain = c.createGain(); PV.gain.gain.value = PV.lvl;
+      c.createMediaElementSource(PV.el).connect(PV.gain); PV.gain.connect(AE.hpSum);
+      PV.el.addEventListener('ended', () => PV.stop());
+      PV.el.addEventListener('timeupdate', PV.tick);
+      PV.el.addEventListener('error', () => { toast('Could not play that file.'); PV.stop(); });
+    }
+    if (PV.url) URL.revokeObjectURL(PV.url);
+    PV.url = URL.createObjectURL(it.file); PV.el.src = PV.url; PV.item = it;
+    try { await PV.el.play(); } catch (e) { return PV.stop(); }
+    $('#pvBar').hidden = false; $('#pvName').textContent = labelOf(it); PV.tick(); PV.mark();
+  },
+  stop() { if (PV.el) { try { PV.el.pause(); } catch (e) {} } PV.item = null; $('#pvBar').hidden = true; PV.mark(); },
+  tick() {
+    const el = PV.el; if (!el || !PV.item || $('#pvSeek').dataset.drag) return;
+    const d = el.duration || 0; $('#pvSeek').value = d ? Math.round(el.currentTime / d * 1000) : 0;
+    $('#pvTime').textContent = fmt(el.currentTime) + ' / ' + fmt(d);
+  },
+  mark() { document.querySelectorAll('.pv').forEach(b => { const it = libById[b.dataset.id]; pvMark(b, it); }); }
+};
+function pvMark(b, it) { const on = !!(it && PV.item === it && PV.playing()); b.textContent = on ? '■' : '▶'; b.classList.toggle('on', on); }
+$('#pvStop').addEventListener('click', () => PV.stop());
+$('#pvSeek').addEventListener('input', e => { const s = e.target; s.dataset.drag = '1'; if (PV.el && PV.el.duration) { PV.el.currentTime = s.value / 1000 * PV.el.duration; } });
+$('#pvSeek').addEventListener('change', e => { delete e.target.dataset.drag; });
+$('#pvLvl').value = Math.round(PV.lvl * 100);
+$('#pvLvl').addEventListener('input', e => { PV.lvl = e.target.value / 100; store.set('booth.pvlvl', PV.lvl); if (PV.gain) PV.gain.gain.value = PV.lvl; });
+$('#pvA').addEventListener('click', () => PV.item && loadRef(decks.A, { id: PV.item.id }));
+$('#pvB').addEventListener('click', () => PV.item && loadRef(decks.B, { id: PV.item.id }));
 function rowFor(it) {
   const row = document.createElement('div'); row.className = 'item';
   const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'sel'; cb.dataset.id = it.id; cb.checked = libSel.has(it.id); cb.setAttribute('aria-label', 'Select ' + labelOf(it));
@@ -2154,7 +2211,10 @@ function rowFor(it) {
   const a = document.createElement('button'); a.textContent = 'A'; a.className = 'la'; a.onclick = () => loadRef(decks.A, { id: it.id });
   const b = document.createElement('button'); b.textContent = 'B'; b.className = 'lb'; b.onclick = () => loadRef(decks.B, { id: it.id });
   if (it.ghost) { row.classList.add('ghost'); a.disabled = b.disabled = true; a.title = b.title = 'Reconnect your music folder to play this'; m.textContent = ['offline', m.textContent].filter(Boolean).join(' · '); }
-  row.append(t, m, a, b); return row;
+  const pv = document.createElement('button'); pv.className = 'pv'; pv.dataset.id = it.id; pv.setAttribute('aria-label', 'Preview ' + labelOf(it) + ' in your headphones');
+  pv.title = 'Preview in your headphones. Never plays through the main output.'; pvMark(pv, it);
+  pv.onclick = () => PV.play(it); if (it.ghost) pv.disabled = true;
+  row.append(t, m, pv, a, b); return row;
 }
 function groupKey(it) {
   switch (libGroup) {
@@ -2652,6 +2712,7 @@ function renderReq() {
     }
     const bar = document.createElement('div'); bar.className = 'rqb';
     if (it) {
+      { const pb = btn('▶', 'Preview in your headphones', () => PV.play(it), it.ghost); pb.className = 'pv'; pb.dataset.id = it.id; pvMark(pb, it); bar.append(pb); }
       bar.append(btn('A', 'Load on deck A', () => loadRef(decks.A, { id: it.id }), it.ghost), btn('B', 'Load on deck B', () => loadRef(decks.B, { id: it.id }), it.ghost), btn('Queue', 'Add to the Auto DJ queue', () => appendQueue([it.id]), it.ghost));
     } else if (m.length <= 1) bar.append(btn('Find', 'Search the library for this', () => { const f = $('#libFilter'); f.value = r.text || r.grouping; renderLib(); f.scrollIntoView({ block: 'center' }); }));
     bar.append(btn(r.done ? 'Undo' : '✓ Played', r.done ? 'Mark as not played' : 'Mark as played', () => { r.done = !r.done; reqSave(); renderReq(); }),
