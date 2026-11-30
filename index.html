@@ -6,8 +6,8 @@
 <title>Booth</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#08090b">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -591,8 +591,10 @@ const deckHTML = id => `
   <div class="row">
     <button data-a="cue" title="Playing: return to cue. Paused: set cue here.">Cue</button>
     <button data-a="play" class="play" data-r="play">Play</button>
+    <button data-a="stop" title="Stop and go back to the start of the song">Stop</button>
     <button data-a="back">−5s</button>
     <button data-a="fwd">+5s</button>
+    <button data-a="repeat" aria-pressed="false" title="Repeat this track when it ends">Repeat</button>
   </div>
   <div class="jogwrap"><div class="jog" data-r="jog" tabindex="0" role="group" aria-label="Deck ${id} jog wheel. Drag round to scrub, or use the arrow keys."><i class="disc"></i><b class="jtxt mono" data-r="jogtxt"></b></div></div>
   <div class="hot">
@@ -660,7 +662,11 @@ function initJog(d) {
   jog.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); nudge(d, e.key === 'ArrowLeft' ? -0.2 : 0.2); } });
   let tshown = '';
   d.jogTick = dt => {
-    let playing = false; try { playing = d.ready && d.player.getPlayerState() === 1; } catch (e) {}
+    let playing = false;
+    try {
+      const st = d.ready ? d.player.getPlayerState() : -1; playing = st === 1;
+      if (d.repeat && st === 0 && !d.local) { d.player.seekTo(0, true); d.player.playVideo(); }
+    } catch (e) {}
     if (!drag && playing) d.jogAng += 200 * dt * actualRate(d);
     disc.style.transform = 'rotate(' + d.jogAng.toFixed(1) + 'deg)';
     const t = d.bpm ? Math.round(d.bpm * actualRate(d)) + '' : ''; if (t !== tshown) { tshown = t; txt.textContent = t ? t + ' BPM' : ''; }
@@ -693,8 +699,10 @@ function makeDeck(id) {
     const a = b.dataset.a;
     if (a === 'play') return togglePlay(d);
     if (a === 'cue') return cueBtn(d);
+    if (a === 'stop') return stopDeck(d);
     if (a === 'back') return nudge(d, -5);
     if (a === 'fwd') return nudge(d, 5);
+    if (a === 'repeat') return setRepeat(d, !d.repeat);
     if (a === 'loopin') return loopIn(d);
     if (a === 'loopout') return loopOut(d);
     if (a === 'loopexit') return loopExit(d);
@@ -810,6 +818,10 @@ const cur = d => (d.ready ? d.player.getCurrentTime() : 0) || 0;
 function togglePlay(d) {
   if (!d.ready) return;
   d.player.getPlayerState() === 1 ? d.player.pauseVideo() : d.player.playVideo();
+}
+function stopDeck(d) {
+  if (!d.ready) return;
+  d.player.pauseVideo(); d.player.seekTo(0, true);
 }
 function cueBtn(d) {
   if (!d.ready) return;
@@ -1251,6 +1263,7 @@ function autoTick() {
   const left = Math.max(0, dur - t);
   const nextTitle = auto.nextIdx >= 0 ? titleFor(auto.queue[auto.nextIdx]) : 'end of playlist';
   setStatus('Deck ' + auto.active + ' · ' + fmt(left) + ' left · next: ' + nextTitle);
+  if (a.repeat) { setStatus('Deck ' + a.id + ' is repeating. Auto DJ waits until you turn Repeat off.'); return; }
   if (auto.nextIdx < 0) { if (st === 0) stopAuto('Playlist finished.'); return; }
   if (!auto.preloaded || ost !== 5) return;
   const lead = Math.min(mix.fadeSecs, Math.max(2, dur / 2));
@@ -1333,11 +1346,18 @@ renderQueue();
 
 /* ---------- controllers: game pad + MIDI ---------- */
 function setSlider(el, v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }
+function setRepeat(d, on) {
+  d.repeat = !!on;
+  const b = d.root.querySelector('[data-a="repeat"]'); b.classList.toggle('on', d.repeat); b.setAttribute('aria-pressed', String(d.repeat));
+  if (d.lp && d.lp.setLoop) d.lp.setLoop(d.repeat);
+  toast('Deck ' + d.id + ' repeat ' + (d.repeat ? 'on' + (auto.on ? '. Auto DJ waits while this deck repeats.' : '.') : 'off.'));
+}
 function loopCycle(d) { if (d.loop.on) loopExit(d); else if (d.loop.a == null) loopIn(d); else loopOut(d); }
 const ACT = {};
 const addAct = (id, label, type, fn, group) => { ACT[id] = { id, label, type, fn, group }; };
 for (const k of ['A', 'B']) {
   addAct('play' + k, 'Play / pause', 't', () => togglePlay(decks[k]), k);
+  addAct('stop' + k, 'Stop (back to start)', 't', () => stopDeck(decks[k]), k);
   addAct('cue' + k, 'Cue', 't', () => cueBtn(decks[k]), k);
   for (let i = 0; i < 4; i++) addAct('hot' + k + i, 'Hot cue ' + (i + 1), 't', () => hotCue(decks[k], i, false), k);
   addAct('sync' + k, 'Sync', 't', () => sync(decks[k]), k);
@@ -1351,6 +1371,7 @@ for (const k of ['A', 'B']) addAct('jogc' + k, 'Jog (centered)', 'k', n => nudge
 for (const k of ['A', 'B']) {
   for (const [e, n] of [['lo', 'Low EQ'], ['mi', 'Mid EQ'], ['hi', 'High EQ'], ['fl', 'Filter']])
     addAct(e + k, n, 'r', v => { const el = decks[k].root.querySelector('[data-eq="' + e + '"]'); setSlider(el, Math.round(v * 100)); }, k);
+  addAct('repeat' + k, 'Repeat track', 't', () => setRepeat(decks[k], !decks[k].repeat), k);
   addAct('pfl' + k, 'Headphone cue', 't', () => AE.setPfl(decks[k], !decks[k].pfl), k);
 }
 addAct('xf', 'Crossfader', 'r', v => setXf(v), 'Mixer');
@@ -1688,6 +1709,7 @@ function makeLocalPlayer(d) {
       if (play) { AE.wake(); a.play().catch(() => {}); }
     },
     current: () => item,
+    setLoop: v => { a.loop = !!v; },
     eject() { a.pause(); if (url) URL.revokeObjectURL(url); url = null; item = null; a.removeAttribute('src'); a.load(); state = -1; },
     playVideo() { AE.wake(); a.play().catch(() => {}); },
     pauseVideo() { a.pause(); },
@@ -2399,6 +2421,7 @@ function remoteExec(c) {
   switch (c.a) {
     case 'play': return d && togglePlay(d);
     case 'cue': return d && cueBtn(d);
+    case 'stop': return d && stopDeck(d);
     case 'hot': return d && hotCue(d, c.i | 0, false);
     case 'hotclear': return d && hotCue(d, c.i | 0, true);
     case 'loop': return d && loopCycle(d);
@@ -2414,6 +2437,7 @@ function remoteExec(c) {
     case 'fade': return autoFade();
     case 'eq': return d && ['lo', 'mi', 'hi', 'fl'].includes(c.k) && num(c.v) !== null && setSlider(d.root.querySelector('[data-eq="' + c.k + '"]'), Math.round(Math.min(100, Math.max(0, c.v * 100))));
     case 'pfl': return d && AE.setPfl(d, !d.pfl);
+    case 'repeat': return d && setRepeat(d, !d.repeat);
     case 'beatloop': return d && [1, 2, 4, 8, 16].includes(c.n) && beatLoop(d, c.n);
     case 'bjump': return d && num(c.n) !== null && beatJump(d, Math.max(-16, Math.min(16, c.n)));
     case 'autoskip': return $('#adjSkip').click();
@@ -2427,7 +2451,7 @@ function remoteSnap() {
   for (const k of ['A', 'B']) {
     const d = decks[k]; let t = 0, dur = 0, st = -1;
     try { if (d.ready) { t = d.player.getCurrentTime() || 0; dur = d.player.getDuration() || 0; st = d.player.getPlayerState(); } } catch (e) {}
-    o.decks[k] = { title: d.r('title').textContent, t: Math.round(t * 10) / 10, dur: Math.round(dur), playing: st === 1, rate: +actualRate(d).toFixed(3), bpm: d.bpm || 0, vol: d.chan, hot: d.hot.map(x => x != null), loop: d.loop.on ? 'on' : (d.loop.a != null ? 'set' : 'off'), eq: d.eq, pfl: d.pfl, loc: d.local };
+    o.decks[k] = { title: d.r('title').textContent, t: Math.round(t * 10) / 10, dur: Math.round(dur), playing: st === 1, rate: +actualRate(d).toFixed(3), bpm: d.bpm || 0, vol: d.chan, hot: d.hot.map(x => x != null), loop: d.loop.on ? 'on' : (d.loop.a != null ? 'set' : 'off'), eq: d.eq, pfl: d.pfl, rep: !!d.repeat, loc: d.local };
   }
   return JSON.stringify(o);
 }

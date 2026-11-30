@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d0f13">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <title>Booth Remote</title>
 <style>
 :root{--bg:#0d0f13;--panel:#151922;--panel-2:#1b212c;--line:#2a3240;--fg:#e7ebf2;--dim:#8792a5;--a:#ff7b3a;--b:#35d6c5;--ok:#4ade80;--bad:#f87171;color-scheme:dark}
@@ -150,7 +150,7 @@ function buildDeck(k) {
     <div class="head"><div class="tag">${k}</div><div class="ttl" data-r="title">No track loaded</div><div class="tm mono" data-r="time">0:00 / 0:00</div></div>
     <div class="bar"><i data-r="bar"></i></div>
     <input type="range" min="0" max="1000" value="0" data-r="seek" aria-label="Deck ${k} position">
-    <div class="row"><button class="big" data-r="play">Play</button><button data-r="cue">Cue</button><button data-r="back">−10s</button><button data-r="fwd">+10s</button></div>
+    <div class="row"><button class="big" data-r="play">Play</button><button data-r="stop">Stop</button><button data-r="cue">Cue</button><button data-r="back">−10s</button><button data-r="fwd">+10s</button><button data-r="rep">Repeat</button></div>
     <div class="row hot">${[0,1,2,3].map(i => `<button data-hot="${i}">${i + 1}</button>`).join('')}</div>
     <div class="row"><button data-r="loop">Loop</button><button data-r="sync">Sync</button><button data-r="treset">Tempo 0</button><button data-r="eject">Eject</button></div>
     <div class="lbl"><span>Tempo</span><span class="mono" data-r="rate">1.00x</span></div>
@@ -165,6 +165,8 @@ function buildDeck(k) {
   const el = deckEl[k] = { root: c, r };
   r('play').onclick = () => send({ a: 'play', deck: k });
   r('cue').onclick = () => send({ a: 'cue', deck: k });
+  r('stop').onclick = () => send({ a: 'stop', deck: k });
+  r('rep').onclick = () => send({ a: 'repeat', deck: k });
   r('back').onclick = () => send({ a: 'skip', deck: k, v: -10 });
   r('fwd').onclick = () => send({ a: 'skip', deck: k, v: 10 });
   r('loop').onclick = () => send({ a: 'loop', deck: k });
@@ -213,7 +215,7 @@ function render() {
     r('rate').textContent = d.rate.toFixed(2) + 'x'; r('bpm').textContent = d.bpm ? (d.bpm * d.rate).toFixed(1) + ' BPM' : '';
     setVal(r('tempo'), Math.round((d.rate - 1) * 200) / 2);
     setVal(r('vol'), Math.round(d.vol * 100));
-    r('pfl').classList.toggle('on', !!d.pfl); r('loc').textContent = d.loc ? '' : 'YouTube: no EQ or cue';
+    r('pfl').classList.toggle('on', !!d.pfl); r('rep').classList.toggle('on', !!d.rep); r('loc').textContent = d.loc ? '' : 'YouTube: no EQ or cue';
     if (d.eq) deckEl[k].root.querySelectorAll('[data-eq]').forEach(i => setVal(i, Math.round(d.eq[i.dataset.eq] * 100)));
   }
   setVal($('#xf'), Math.round(S.xf * 1000)); $('#xfv').textContent = S.xf < .02 ? 'A' : S.xf > .98 ? 'B' : Math.round(S.xf * 100) + '% B';
