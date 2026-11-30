@@ -428,7 +428,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
       <button id="libFiles">Add files</button>
       <button id="m3uBtn" title="Import an .m3u or .m3u8 playlist as a crate. Open your music folder first so Booth can find the files.">Import M3U</button>
       <input type="file" id="m3uFile" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain" hidden>
-      <button id="libAuto" title="Start Auto DJ with the ticked tracks, or everything shown if none are ticked">Auto DJ selection or list</button>
+      <button id="libAuto" title="Load the ticked tracks, or everything shown if none are ticked, into the Auto DJ queue. It starts when you press Start auto DJ.">Load into Auto DJ</button>
       <button id="libRefresh" title="Rescan your remembered folders for new, changed or removed music and updated tags">Refresh</button>
       <label class="chk" title="Rescan quietly when you come back to Booth (at most every two minutes)"><input type="checkbox" id="libAutoRefresh"> Auto-refresh</label>
       <button id="libClear">Clear</button>
@@ -2270,7 +2270,12 @@ function groupKey(it) {
   const lo = Math.floor(it.bpm / 10) * 10; return lo + '–' + (lo + 9) + ' BPM';
 }
 function dropGhosts(ids) { const ok = ids.filter(i => !(libById[i] && libById[i].ghost)); if (ok.length < ids.length) toast((ids.length - ok.length) + ' tracks skipped because their folder is not reconnected yet.'); return ok; }
-function autoFrom(ids) { ids = dropGhosts(ids); if (!ids.length) return toast('Nothing to play.'); stopAuto(); playlistReady(ids); startAuto(); }
+/* loading a list only fills the queue; Auto DJ starts when you press Start auto DJ (the phone remote asks for an immediate start) */
+function autoFrom(ids, start) {
+  ids = dropGhosts(ids); if (!ids.length) return toast('Nothing to play.');
+  stopAuto(); playlistReady(ids);
+  if (start) startAuto(); else toast(ids.length + ' tracks loaded into Auto DJ. Press Start auto DJ when you are ready.');
+}
 /* rows are added as you scroll, so the whole library is reachable without a cap */
 function lazyRows(box, items, size = 150) {
   let n = 0;
@@ -2317,7 +2322,7 @@ function renderLib() {
     const sum = document.createElement('summary');
     const gn = document.createElement('span'); gn.className = 'gn'; gn.textContent = k; gn.title = k;
     const gc = document.createElement('span'); gc.className = 'mono dim'; gc.textContent = items.length;
-    const ga = document.createElement('button'); ga.textContent = 'Auto DJ'; ga.title = 'Mix just this group';
+    const ga = document.createElement('button'); ga.textContent = 'Auto DJ'; ga.title = 'Load just this group into the Auto DJ queue';
     ga.onclick = e => { e.preventDefault(); e.stopPropagation(); autoFrom(items.map(x => x.id)); };
     const gs = document.createElement('button'); gs.textContent = items.every(x => libSel.has(x.id)) ? 'Unselect' : 'Select'; gs.title = 'Tick or untick every track in this group';
     gs.onclick = e => { e.preventDefault(); e.stopPropagation(); const all = items.every(x => libSel.has(x.id)); items.forEach(x => all ? libSel.delete(x.id) : libSel.add(x.id)); renderLib(); };
@@ -2414,7 +2419,7 @@ function remoteExec(c) {
     case 'autoskip': return $('#adjSkip').click();
     case 'fadesecs': { const s = $('#fadeSecs'); s.value = String(c.v); return s.dispatchEvent(new Event('change')); }
     case 'load': return d && validId(c.id) && loadRef(d, { id: c.id });
-    case 'autostart': return Array.isArray(c.ids) && autoFrom(c.ids.filter(validId).slice(0, 1000));
+    case 'autostart': return Array.isArray(c.ids) && autoFrom(c.ids.filter(validId).slice(0, 1000), true);
   }
 }
 function remoteSnap() {
