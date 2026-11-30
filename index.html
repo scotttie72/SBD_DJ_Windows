@@ -247,6 +247,8 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
 .nsr{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
 .nsr h3{margin:0;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ui)}
 .nsr textarea{background:#0a0b0e;border:1px solid #2a2d36;border-radius:3px;padding:7px 9px;color:var(--fg);font:inherit;font-size:13px;resize:vertical;min-width:0;width:100%}
+.chk{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--dim);cursor:pointer}
+.chk input{margin:0}
 </style>
 </head>
 <body>
@@ -407,6 +409,14 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
       <button id="pvA" class="la" title="Load the previewed track on deck A">Load A</button>
       <button id="pvB" class="lb" title="Load the previewed track on deck B">Load B</button>
     </div>
+    <div class="row" id="grpBar">
+      <input type="text" id="grpInput" list="grpList" placeholder="Grouping tag, for example Warm up" aria-label="Grouping tag to apply to the ticked tracks" style="flex:1 1 170px" autocomplete="off">
+      <datalist id="grpList"></datalist>
+      <label class="chk" title="Also write the grouping into each file's own tags (MP3, FLAC and M4A). Otherwise it is only remembered inside Booth."><input type="checkbox" id="grpWrite" checked> Save into file tags</label>
+      <button id="grpApply" title="Set this grouping on the ticked tracks">Set grouping on ticked</button>
+      <button id="grpRemove" title="Remove the grouping from the ticked tracks">Remove grouping</button>
+    </div>
+    <div class="status mono" id="grpNote" aria-live="polite" hidden></div>
     <div class="row" id="selBar">
       <button id="selShown" title="Tick every track that matches the search">Select shown</button>
       <button id="selNone">Clear selection</button>
@@ -419,6 +429,8 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
       <button id="m3uBtn" title="Import an .m3u or .m3u8 playlist as a crate. Open your music folder first so Booth can find the files.">Import M3U</button>
       <input type="file" id="m3uFile" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain" hidden>
       <button id="libAuto" title="Start Auto DJ with the ticked tracks, or everything shown if none are ticked">Auto DJ selection or list</button>
+      <button id="libRefresh" title="Rescan your remembered folders for new, changed or removed music and updated tags">Refresh</button>
+      <label class="chk" title="Rescan quietly when you come back to Booth (at most every two minutes)"><input type="checkbox" id="libAutoRefresh"> Auto-refresh</label>
       <button id="libClear">Clear</button>
     </div>
     <div class="row" id="libRememberRow">
@@ -1885,7 +1897,7 @@ function id3Text(d) {
   return firstStr(new TextDecoder(label).decode(body).replace(/^﻿/, ''));
 }
 const ID3MAP = { TIT2: 'title', TT2: 'title', TPE1: 'artist', TP1: 'artist', TPE2: 'albumArtist', TP2: 'albumArtist', TALB: 'album', TAL: 'album', TCON: 'genre', TCO: 'genre',
-  TDRC: 'year', TIT1: 'grouping', TT1: 'grouping', TYER: 'year', TYE: 'year', TBPM: 'bpm', TBP: 'bpm', TKEY: 'key', TKE: 'key', TRCK: 'track', TRK: 'track' };
+  TDRC: 'year', TIT1: 'grouping', GRP1: 'grouping', TT1: 'grouping', TYER: 'year', TYE: 'year', TBPM: 'bpm', TBP: 'bpm', TKEY: 'key', TKE: 'key', TRCK: 'track', TRK: 'track' };
 async function id3v2(f) {
   const h = await rb(f, 0, 10);
   if (ascii(h, 0, 3) !== 'ID3') return null;
@@ -2011,6 +2023,7 @@ async function readTags(file) {
   const tr = parseInt(String(t.track || ''), 10); if (tr > 0) clean.track = tr;
   return clean;
 }
+const TAGKEYS = ['title', 'artist', 'albumArtist', 'album', 'genre', 'year', 'grouping', 'tagBpm', 'key', 'track'];
 let tagQueue = [], tagBusy = 0, tagDone = 0, tagTotal = 0;
 function queueTags(items) { items = items.filter(x => !x.ghost); if (!items.length) return; tagQueue.push(...items); tagTotal += items.length; pumpTags(); }
 function pumpTags() {
@@ -2018,7 +2031,8 @@ function pumpTags() {
     const it = tagQueue.shift(); tagBusy++;
     readTags(it.file).then(t => {
       it._t = t; cachePut(it);
-      Object.assign(it, t);
+      TAGKEYS.forEach(k => { delete it[k]; });
+      Object.assign(it, t); applyOverride(it);
       if (!it.artist) { const m = it.name.match(/^(.+?)\s+-\s+(.+)$/); if (m) { it.artist = m[1].trim(); it.title = it.title || m[2].trim(); } }
       if (it.tagBpm && it.bpm === undefined) it.bpm = it.tagBpm;
     }).catch(() => {}).finally(() => {
@@ -2072,6 +2086,7 @@ function refreshGroupingFilter() {
   const sig = vals.join('\u0001') + (lib.some(x => !x.grouping) ? '+' : '');
   if (sel.dataset.sig === sig) return;
   sel.dataset.sig = sig; sel.innerHTML = '';
+  $('#grpList').replaceChildren(...vals.map(v => { const o = document.createElement('option'); o.value = v; return o; }));
   const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); };
   add('', vals.length ? 'All groupings' : 'No grouping tags');
   vals.forEach(v => add(v, v));
@@ -2081,23 +2096,31 @@ function refreshGroupingFilter() {
 }
 function addFiles(files) {
   const arr = Array.from(files).filter(f => (f.type || '').startsWith('audio/') || AUDIO_EXT.test(f.name));
-  const fresh = [], have = new Map(lib.map(x => [x.path, x])); let revived = 0;
+  const fresh = [], retag = [], have = new Map(lib.map(x => [x.path, x])); let revived = 0, changed = 0, added = 0;
   arr.forEach(f => {
     const path = relPaths.get(f) || f.webkitRelativePath || f.name;
-    const ex = have.get(path);
-    if (ex && ex.file.size === f.size) { if (ex.ghost) { ex.file = f; ex.ghost = false; revived++; } return; }
-    if (ex && ex.ghost) { lib.splice(lib.indexOf(ex), 1); delete libById[ex.id]; }
+    const ex = have.get(path), fi = fhMap.get(f);
+    if (ex && ex.file.size === f.size) {
+      if (fi) { ex.fh = fi.fh; ex.root = fi.root; }
+      if (ex.ghost) { ex.file = f; ex.ghost = false; revived++; }
+      else { const edited = f.lastModified && ex.file.lastModified && f.lastModified !== ex.file.lastModified; ex.file = f; if (edited) { changed++; retag.push(ex); } }
+      return;
+    }
+    if (ex) { lib.splice(lib.indexOf(ex), 1); delete libById[ex.id]; libSel.delete(ex.id); if (!ex.ghost) changed++; } else added++;
     const id = 'local:' + (libN++), parts = path.split('/');
     const item = { id, file: f, path, name: f.name.replace(/\.[^.]+$/, ''), folder: parts.slice(0, -1).join('/') };
+    if (fi) { item.fh = fi.fh; item.root = fi.root; }
     lib.push(item); libById[id] = item; fresh.push(item);
   });
   lib.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
-  $('#libStatus').textContent = lib.length + ' tracks in the library' + (revived ? ' (' + revived + ' reconnected)' : fresh.length < arr.length ? ' (' + (arr.length - fresh.length) + ' already there)' : '') + (!arr.length ? '. No audio files found in that selection.' : '. Reading tags…');
+  $('#libStatus').textContent = lib.length + ' tracks in the library' + (revived ? ' (' + revived + ' reconnected)' : (fresh.length + retag.length) < arr.length ? ' (' + (arr.length - fresh.length - retag.length) + ' already there)' : '') + (!arr.length ? '. No audio files found in that selection.' : (fresh.length || retag.length) ? '. Reading tags…' : '.');
   renderLib(); saveIndex();
+  if (retag.length) queueTags(retag);
   if (fresh.length) loadCachedTags(fresh).then(rest => {
     if (rest.length) queueTags(rest);
     else { $('#libStatus').textContent = lib.length + ' tracks in the library. Saved tags loaded.'; renderLib(); }
   });
+  return { added, changed, revived };
 }
 /* tags and BPM are saved on this device, so reopening a folder skips reading them again */
 let indexTimer = 0;
@@ -2106,14 +2129,17 @@ function saveIndex(now) {
   const go = () => idb.putIndex(lib.map(x => ({ p: x.path, s: x.file.size, m: x.file.lastModified || 0 }))).catch(() => {});
   if (now) go(); else indexTimer = setTimeout(go, 1000);
 }
-function pruneGhosts(prefix) {
-  const gone = lib.filter(x => x.ghost && x.path.startsWith(prefix));
-  if (!gone.length) return;
+function pruneGhosts(prefix, keep) { return pruneMissing(prefix, keep || new Set(), true, true); }
+function pruneMissing(prefix, keep, say, onlyGhosts) {
+  const gone = lib.filter(x => x.path.startsWith(prefix) && !keep.has(x.path) && (!onlyGhosts || x.ghost));
+  if (!gone.length) return 0;
   gone.forEach(x => { delete libById[x.id]; libSel.delete(x.id); });
   const s = new Set(gone); for (let i = lib.length - 1; i >= 0; i--) if (s.has(lib[i])) lib.splice(i, 1);
-  renderLib(); saveIndex(); toast(gone.length + ' tracks that are no longer in ' + prefix.replace(/\/$/, '') + ' were removed from the library.');
+  renderLib(); saveIndex(); if (say) toast(gone.length + ' tracks that are no longer in ' + prefix.replace(/\/$/, '') + ' were removed from the library.');
+  return gone.length;
 }
 async function restoreLibrary() {
+  await goverReady;
   let idx; try { idx = await idb.getIndex(); } catch (e) { return; }
   if (!idx.length || lib.length) return;
   const items = idx.map(e => {
@@ -2133,8 +2159,9 @@ function cachePut(it) {
   if (cacheBuf.length >= 500) flushCache(); else { clearTimeout(cacheTimer); cacheTimer = setTimeout(flushCache, 800); }
 }
 function flushCache() { clearTimeout(cacheTimer); if (!cacheBuf.length) return; const batch = cacheBuf.splice(0); idb.putMany(batch).catch(() => {}); }
+function applyOverride(it) { const g = gover[trackKey(it)]; if (g !== undefined) { if (g) it.grouping = g; else delete it.grouping; } }
 function applyTags(it, t) {
-  Object.assign(it, t);
+  Object.assign(it, t); applyOverride(it);
   if (!it.artist) { const m = it.name.match(/^(.+?)\s+-\s+(.+)$/); if (m) { it.artist = m[1].trim(); it.title = it.title || m[2].trim(); } }
   if (it.tagBpm && it.bpm === undefined) it.bpm = it.tagBpm;
 }
@@ -2525,13 +2552,16 @@ function saveTrack(d) {
   const keys = Object.keys(tracksMem); if (keys.length > 3000) delete tracksMem[keys[0]];
   store.set('booth.tracks', tracksMem);
 }
-const relPaths = new WeakMap();
+const relPaths = new WeakMap(), fhMap = new WeakMap(), dirHandles = new Map();
+const pathsOf = files => new Set(files.map(f => relPaths.get(f)));
 const idb = {
   db: null,
   open() { return this.db || (this.db = new Promise((res, rej) => { const r = indexedDB.open('booth', 3); r.onupgradeneeded = () => { const db = r.result; for (const n of ['handles', 'tags', 'meta']) if (!db.objectStoreNames.contains(n)) db.createObjectStore(n); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
   async tx(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('handles', mode), out = fn(t.objectStore('handles')); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }); },
   async getMany(keys) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('tags'), st = t.objectStore('tags'), rq = keys.map(k => st.get(k)); t.oncomplete = () => res(rq.map(r => r.result)); t.onerror = () => rej(t.error); }); },
   async getIndex() { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('meta'), q = t.objectStore('meta').get('index'); t.oncomplete = () => res(q.result || []); t.onerror = () => rej(t.error); }); },
+  async getMeta(k) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('meta'), q = t.objectStore('meta').get(k); t.oncomplete = () => res(q.result); t.onerror = () => rej(t.error); }); },
+  async putMeta(k, v) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('meta', 'readwrite'); t.objectStore('meta').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); },
   async putIndex(v) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('meta', 'readwrite'); t.objectStore('meta').put(v, 'index'); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); },
   async putMany(entries) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('tags', 'readwrite'), st = t.objectStore('tags'); entries.forEach(([k, v]) => st.put(v, k)); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); },
   set(k, v) { return this.tx('readwrite', st => st.put(v, k)); },
@@ -2542,7 +2572,7 @@ async function scanHandle(h) {
   const out = [];
   async function walk(dir, prefix) {
     for await (const [name, e] of dir.entries()) {
-      if (e.kind === 'file') { if (AUDIO_EXT.test(name)) { const f = await e.getFile(); relPaths.set(f, prefix + name); out.push(f); } }
+      if (e.kind === 'file') { if (AUDIO_EXT.test(name)) { const f = await e.getFile(); relPaths.set(f, prefix + name); fhMap.set(f, { fh: e, root: h }); out.push(f); } }
       else await walk(e, prefix + name + '/');
     }
   }
@@ -2554,7 +2584,8 @@ async function openRemembered(key, h, ask) {
   if (perm !== 'granted' && ask) perm = await h.requestPermission({ mode: 'read' });
   if (perm !== 'granted') return false;
   $('#libStatus').textContent = 'Reading ' + h.name + '…';
-  addFiles(await scanHandle(h)); pruneGhosts(h.name + '/');
+  dirHandles.set(key, h);
+  const files = await scanHandle(h); addFiles(files); pruneMissing(h.name + '/', pathsOf(files), true);
   return true;
 }
 async function renderRemembered(autoOpen, skip) {
@@ -2595,10 +2626,242 @@ if (window.showDirectoryPicker && window.indexedDB) {
     try {
       const h = await window.showDirectoryPicker({ mode: 'read' });
       await idb.set('dir:' + h.name + ':' + Date.now(), h);
-      $('#libStatus').textContent = 'Reading ' + h.name + '…'; addFiles(await scanHandle(h)); pruneGhosts(h.name + '/');
+      const hk = 'dir:' + h.name + ':' + Date.now(); dirHandles.set(hk, h);
+      $('#libStatus').textContent = 'Reading ' + h.name + '…'; const files = await scanHandle(h); addFiles(files); pruneMissing(h.name + '/', pathsOf(files), true);
     } catch (e) { if (e.name !== 'AbortError') toast('Could not open that folder: ' + e.message); }
   });
 }
+/* ---------- refresh: pick up new music, changed files and edited tags ---------- */
+let refreshing = false, lastRefresh = 0;
+async function refreshLibrary(ask, quiet) {
+  if (refreshing) return;
+  if (!dirHandles.size && !pendingHandles.length) { if (!quiet) toast('Nothing to refresh yet. Open your music with "Open folder and remember" (or use the Windows app), so Booth can rescan it.'); return; }
+  refreshing = true; const btn = $('#libRefresh'); btn.disabled = true; if (!quiet) $('#libStatus').textContent = 'Refreshing…';
+  let added = 0, changed = 0, removed = 0, skipped = [], failed = 0; const opened = new Set();
+  try {
+    for (const [key, h] of pendingHandles.slice()) { try { if (await openRemembered(key, h, !!ask)) { opened.add(key); } else skipped.push(h.name); } catch (e) { failed++; } }
+    for (const [key, h] of dirHandles) {
+      if (opened.has(key)) continue;
+      try {
+        let perm = await h.queryPermission({ mode: 'read' });
+        if (perm !== 'granted' && ask) perm = await h.requestPermission({ mode: 'read' });
+        if (perm !== 'granted') { skipped.push(h.name); continue; }
+        const files = await scanHandle(h), r = addFiles(files);
+        added += r.added; changed += r.changed; removed += pruneMissing(h.name + '/', pathsOf(files), false);
+      } catch (e) { failed++; }
+    }
+    if (opened.size) renderRemembered(false, opened);
+    if (removed) { renderLib(); saveIndex(); }
+  } finally { refreshing = false; btn.disabled = false; lastRefresh = Date.now(); }
+  const bits = [];
+  if (added) bits.push(added + ' new'); if (changed) bits.push(changed + ' updated'); if (removed) bits.push(removed + ' removed');
+  if (opened.size) bits.push(opened.size + ' folder' + (opened.size > 1 ? 's' : '') + ' reconnected');
+  if (skipped.length) bits.push('not allowed: ' + skipped.join(', '));
+  if (failed) bits.push(failed + ' could not be read');
+  if (!quiet || added || changed || removed) toast(bits.length ? 'Refreshed: ' + bits.join(', ') + '.' : 'Library is up to date.');
+  if (!added && !changed && !quiet) $('#libStatus').textContent = lib.length + ' tracks in the library.';
+}
+$('#libRefresh').addEventListener('click', () => refreshLibrary(true, false));
+$('#libAutoRefresh').checked = store.get('booth.autorefresh', false);
+$('#libAutoRefresh').addEventListener('change', e => store.set('booth.autorefresh', e.target.checked));
+const autoRefreshNow = () => { if ($('#libAutoRefresh').checked && !document.hidden && Date.now() - lastRefresh > 120000) refreshLibrary(false, true); };
+addEventListener('focus', autoRefreshNow); document.addEventListener('visibilitychange', autoRefreshNow);
+
+/* ---------- grouping: set it on tracks and write it into the files' own tags (MP3, FLAC, M4A) ---------- */
+var gover = {}, goverTimer = 0;
+const goverReady = (window.indexedDB ? idb.getMeta('gover') : Promise.resolve()).then(v => { gover = v || {}; lib.forEach(applyOverride); if (lib.length) renderLib(); }).catch(() => {});
+function saveGover() { clearTimeout(goverTimer); goverTimer = setTimeout(() => { if (window.indexedDB) idb.putMeta('gover', gover).catch(() => {}); }, 400); }
+const te = new TextEncoder();
+const cat = parts => { let n = 0; parts.forEach(p => { n += p.length; }); const o = new Uint8Array(n); let k = 0; parts.forEach(p => { o.set(p, k); k += p.length; }); return o; };
+const be32 = n => new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+const ss32 = n => new Uint8Array([(n >>> 21) & 127, (n >>> 14) & 127, (n >>> 7) & 127, n & 127]);
+const le32 = n => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]);
+const setBe32 = (b, o, n) => { b[o] = (n >>> 24) & 255; b[o + 1] = (n >>> 16) & 255; b[o + 2] = (n >>> 8) & 255; b[o + 3] = n & 255; };
+
+async function writeMp3(file, g) {
+  const h = await rb(file, 0, 10); let frames = [], ver = 4, flags = 0, oldBody = 0, audioStart = 0, hadGrp1 = false, tagged = false;
+  if (ascii(h, 0, 3) === 'ID3') {
+    tagged = true; ver = h[3]; flags = h[5];
+    if (ver !== 3 && ver !== 4) throw new Error('this ID3 version cannot be edited safely');
+    if (flags & 0x80) throw new Error('this tag uses unsynchronisation');
+    oldBody = sync32(h, 6); audioStart = 10 + oldBody + ((ver === 4 && (flags & 0x10)) ? 10 : 0);
+    const tag = await rb(file, 10, oldBody);
+    let pos = (flags & 0x40) ? (ver === 4 ? sync32(tag, 0) : u32(tag, 0) + 4) : 0;
+    while (pos + 10 <= tag.length && tag[pos]) {
+      const id = ascii(tag, pos, 4), sz = ver === 4 ? sync32(tag, pos + 4) : u32(tag, pos + 4);
+      if (!/^[A-Z0-9]{4}$/.test(id) || pos + 10 + sz > tag.length) throw new Error('the tag looks damaged');
+      if (id === 'TIT1') { /* replaced below */ } else if (id === 'GRP1') hadGrp1 = true; else frames.push(tag.subarray(pos, pos + 10 + sz));
+      pos += 10 + sz;
+    }
+    if (ascii(await rb(file, audioStart, 3), 0, 3) === 'ID3') throw new Error('the file has stacked tags');
+  } else if (!g) return null;
+  const mk = (id, text) => {
+    let enc, bytes;
+    if (ver === 4) { enc = 3; bytes = te.encode(text); }
+    else if (/^[\u0000-ÿ]*$/.test(text)) { enc = 0; bytes = Uint8Array.from(text, c => c.charCodeAt(0)); }
+    else { enc = 1; const u = new Uint8Array(2 + text.length * 2); u[0] = 0xFF; u[1] = 0xFE; for (let i = 0; i < text.length; i++) { u[2 + i * 2] = text.charCodeAt(i) & 255; u[3 + i * 2] = text.charCodeAt(i) >> 8; } bytes = u; }
+    const data = cat([[enc], bytes]);
+    return cat([te.encode(id), ver === 4 ? ss32(data.length) : be32(data.length), [0, 0], data]);
+  };
+  if (g) { frames.push(mk('TIT1', g)); if (hadGrp1) frames.push(mk('GRP1', g)); }
+  const total = frames.reduce((n, f) => n + f.length, 0);
+  const body = tagged && total <= oldBody ? oldBody : total + 1024;
+  const head = cat([te.encode('ID3'), [ver, 0, flags & 0x20], ss32(body)]);
+  return new Blob([head, ...frames, new Uint8Array(body - total), file.slice(audioStart)], { type: file.type || 'audio/mpeg' });
+}
+
+async function writeFlac(file, g) {
+  if (ascii(await rb(file, 0, 4), 0, 4) !== 'fLaC') throw new Error('not a FLAC file');
+  let pos = 4, last = false; const blocks = [];
+  while (!last) {
+    const bh = await rb(file, pos, 4); last = !!(bh[0] & 0x80);
+    const len = (bh[1] << 16) | (bh[2] << 8) | bh[3];
+    blocks.push({ type: bh[0] & 0x7f, len, start: pos + 4 }); pos += 4 + len;
+    if (blocks.length > 200 || pos > file.size) throw new Error('the metadata looks damaged');
+  }
+  const audioStart = pos, vc = blocks.find(b => b.type === 4);
+  let vendor = te.encode('Booth'); const comments = [];
+  if (vc) {
+    const b = await rb(file, vc.start, vc.len); let o = 0;
+    const vl = u32le(b, o); o += 4; vendor = b.subarray(o, o + vl); o += vl;
+    const n = u32le(b, o); o += 4;
+    for (let i = 0; i < n; i++) { const l = u32le(b, o); o += 4; if (o + l > b.length) throw new Error('the comment block looks damaged'); comments.push(b.subarray(o, o + l)); o += l; }
+  }
+  const keep = comments.filter(c => { const s = new TextDecoder().decode(c.subarray(0, 14)).toUpperCase(); return !(s.startsWith('GROUPING=') || s.startsWith('CONTENTGROUP=')); });
+  if (g) keep.push(te.encode('GROUPING=' + g));
+  else if (!vc || keep.length === comments.length) return null;
+  const nv = cat([le32(vendor.length), vendor, le32(keep.length), ...keep.flatMap(c => [le32(c.length), c])]);
+  if (nv.length >= 1 << 24) throw new Error('the comment block is too large');
+  const out = blocks.map(b => b.type === 4 ? { type: 4, data: nv } : { type: b.type, data: file.slice(b.start, b.start + b.len), len: b.len });
+  if (!vc) out.splice(1, 0, { type: 4, data: nv });
+  const parts = [te.encode('fLaC')];
+  out.forEach((b, i) => { const len = b.data.length != null ? b.data.length : b.len; const size = b.data instanceof Uint8Array ? b.data.length : b.data.size; parts.push(new Uint8Array([(i === out.length - 1 ? 0x80 : 0) | b.type, (size >> 16) & 255, (size >> 8) & 255, size & 255]), b.data); });
+  parts.push(file.slice(audioStart));
+  return new Blob(parts, { type: file.type || 'audio/flac' });
+}
+
+async function writeM4a(file, g) {
+  const tops = []; let pos = 0;
+  while (pos + 8 <= file.size) {
+    const h = await rb(file, pos, 16); let size = u32(h, 0); const type = ascii(h, 4, 4);
+    if (size === 1) size = u32(h, 8) * 4294967296 + u32(h, 12); else if (size === 0) size = file.size - pos;
+    if (size < 8) throw new Error('the file structure looks damaged');
+    tops.push({ type, start: pos, end: Math.min(file.size, pos + size) }); pos += size;
+  }
+  if (tops.some(t => t.type === 'moof')) throw new Error('fragmented MP4 cannot be edited safely');
+  const moov = tops.find(t => t.type === 'moov'); if (!moov) throw new Error('no movie box found');
+  const mdats = tops.filter(t => t.type === 'mdat');
+  const before = mdats.every(m => m.start > moov.start), after = mdats.every(m => m.start < moov.start);
+  if (!before && !after) throw new Error('unusual file layout');
+  if (moov.end - moov.start > 64e6) throw new Error('the header is too large');
+  const mb = await rb(file, moov.start, moov.end - moov.start);
+  const kids = (b, s, e) => { const out = []; let p = s; while (p + 8 <= e) { const size = u32(b, p); if (size < 8 || p + size > e) throw new Error('a box looks damaged'); out.push({ type: ascii(b, p + 4, 4), start: p, end: p + size }); p += size; } return out; };
+  const find = (b, box, type, skip) => kids(b, box.start + 8 + (skip || 0), box.end).find(k => k.type === type);
+  const udta = find(mb, { start: 0, end: mb.length }, 'udta'), meta = udta && find(mb, udta, 'meta'), ilst = meta && find(mb, meta, 'ilst', 4);
+  if (!ilst) throw new Error('the file has no tag area yet');
+  const GRP = '©grp';
+  const items = kids(mb, ilst.start + 8, ilst.end), old = items.find(k => k.type === GRP);
+  if (!g && !old) return null;
+  const kept = items.filter(k => k.type !== GRP).map(k => mb.subarray(k.start, k.end));
+  if (g) {
+    const txt = te.encode(g), data = cat([be32(16 + txt.length), te.encode('data'), [0, 0, 0, 1], [0, 0, 0, 0], txt]);
+    kept.push(cat([be32(8 + data.length), new Uint8Array([0xA9, 0x67, 0x72, 0x70]), data]));
+  }
+  const body = cat(kept), newIlst = cat([be32(8 + body.length), te.encode('ilst'), body]);
+  const delta = newIlst.length - (ilst.end - ilst.start);
+  const nm = cat([mb.subarray(0, ilst.start), newIlst, mb.subarray(ilst.end)]);
+  [{ start: 0 }, udta, meta].forEach(b => setBe32(nm, b.start, u32(mb, b.start) + delta));
+  if (before && delta !== 0) {
+    const walk = (b, s, e) => {
+      for (const k of kids(b, s, e)) {
+        if (k.type === 'trak' || k.type === 'mdia' || k.type === 'minf' || k.type === 'stbl') walk(b, k.start + 8, k.end);
+        else if (k.type === 'stco') { const n = u32(b, k.start + 12); for (let i = 0; i < n; i++) { const o = k.start + 16 + i * 4, v = u32(b, o) + delta; if (v < 0 || v > 0xFFFFFFFF) throw new Error('offsets do not fit'); setBe32(b, o, v); } }
+        else if (k.type === 'co64') { const n = u32(b, k.start + 12); for (let i = 0; i < n; i++) { const o = k.start + 16 + i * 8, v = u32(b, o) * 4294967296 + u32(b, o + 4) + delta; if (v < 0) throw new Error('offsets do not fit'); setBe32(b, o, Math.floor(v / 4294967296)); setBe32(b, o + 4, v >>> 0); } }
+      }
+    };
+    walk(nm, 8, nm.length);
+  }
+  return new Blob([file.slice(0, moov.start), nm, file.slice(moov.end)], { type: file.type || 'audio/mp4' });
+}
+async function buildTagged(file, g) {
+  const n = (file.name || '').toLowerCase();
+  if (/\.mp3$/.test(n)) return writeMp3(file, g);
+  if (/\.flac$/.test(n)) return writeFlac(file, g);
+  if (/\.(m4a|mp4)$/.test(n)) return writeM4a(file, g);
+  throw new Error('this file type cannot hold a grouping tag');
+}
+function rekey(oldKey, newKey) {
+  if (oldKey === newKey) return;
+  if (tracksMem[oldKey]) { tracksMem[newKey] = tracksMem[oldKey]; delete tracksMem[oldKey]; store.set('booth.tracks', tracksMem); }
+  let c = false; Object.keys(crates).forEach(n => { crates[n] = crates[n].map(r => { if (r === 'L|' + oldKey) { c = true; return 'L|' + newKey; } return r; }); });
+  if (c) store.set('booth.crates', crates);
+  if (gover[oldKey] !== undefined) { gover[newKey] = gover[oldKey]; delete gover[oldKey]; saveGover(); }
+}
+/* builds the new file in memory, checks that it reads back correctly and that no other tag changed, and only then replaces the file */
+async function writeGroupingToFile(it, g) {
+  const nb = await buildTagged(it.file, g);
+  if (!nb) return 'same';
+  const [t, before] = [await readTags(nb), await readTags(it.file)];
+  if ((t.grouping || '') !== g) throw new Error('the new tag did not read back');
+  for (const k of ['title', 'artist', 'albumArtist', 'album', 'genre', 'year', 'track', 'tagBpm', 'key']) if ((t[k] || '') !== (before[k] || '')) throw new Error('another tag would have changed');
+  const w = await it.fh.createWritable();
+  try { await w.write(nb); await w.close(); } catch (e) { try { await w.abort(); } catch (x) {} throw e; }
+  const oldKey = trackKey(it), f2 = await it.fh.getFile();
+  relPaths.set(f2, it.path); it.file = f2; fhMap.set(f2, { fh: it.fh, root: it.root });
+  it._t = Object.assign({}, it._t || {}); if (g) it._t.grouping = g; else delete it._t.grouping;
+  rekey(oldKey, trackKey(it)); delete gover[trackKey(it)]; cachePut(it);
+  return 'written';
+}
+const grpArm = { t: 0 };
+async function applyGrouping(raw, remove) {
+  const g = remove ? '' : String(raw || '').trim().replace(/\s+/g, ' ');
+  if (!remove && !g) return toast('Type the grouping first.');
+  const items = lib.filter(x => libSel.has(x.id));
+  if (!items.length) return toast('Tick the tracks you want to change first.');
+  const write = $('#grpWrite').checked && !!window.showDirectoryPicker, btn = $(remove ? '#grpRemove' : '#grpApply');
+  if (write && items.length > 20 && !grpArm.t) {
+    const old = btn.textContent; btn.textContent = 'Change ' + items.length + ' files? Click again';
+    grpArm.t = setTimeout(() => { grpArm.t = 0; btn.textContent = old; }, 4000); return;
+  }
+  if (grpArm.t) { clearTimeout(grpArm.t); grpArm.t = 0; $('#grpApply').textContent = 'Set grouping on ticked'; $('#grpRemove').textContent = 'Remove grouping'; }
+  const note = $('#grpNote'); note.hidden = false;
+  let granted = new Set();
+  if (write) {
+    const roots = [...new Set(items.map(x => x.root).filter(Boolean))];
+    const res = await Promise.all(roots.map(r => r.requestPermission({ mode: 'readwrite' }).then(p => [r, p], () => [r, 'denied'])));
+    granted = new Set(res.filter(x => x[1] === 'granted').map(x => x[0]));
+  }
+  const tally = { written: 0, booth: 0, busy: 0, failed: 0 }, why = {};
+  const inDeck = it => [decks.A, decks.B].some(d => d.lp && d.lp.current() === it);
+  let n = 0;
+  for (const it of items) {
+    n++; if (n % 5 === 0 || n === items.length) note.textContent = (write ? 'Writing ' : 'Updating ') + n + '/' + items.length + '…';
+    let how = 'booth', reason = '';
+    if (write) {
+      if (it.ghost) reason = 'folder not reconnected';
+      else if (!it.fh || !it.root) reason = 'file was added without folder access';
+      else if (!granted.has(it.root)) reason = 'write permission not given';
+      else if (inDeck(it) || (PV.item === it && PV.playing())) { tally.busy++; continue; }
+      else {
+        try { how = await writeGroupingToFile(it, g); } catch (e) { how = 'booth'; reason = e && e.message ? e.message : 'unknown error'; if (!/cannot hold|no tag area/.test(reason)) tally.failed++; }
+      }
+    }
+    if (how === 'booth') { gover[trackKey(it)] = g; if (g) it.grouping = g; else delete it.grouping; if (reason) why[reason] = (why[reason] || 0) + 1; tally.booth++; }
+    else { tally.written++; if (g) it.grouping = g; else delete it.grouping; }
+  }
+  saveGover(); flushCache(); renderLib(); updateSelUi();
+  const bits = [];
+  if (tally.written) bits.push(tally.written + ' saved into the file tags');
+  if (tally.booth) bits.push(tally.booth + ' saved in Booth only' + (Object.keys(why).length ? ' (' + Object.entries(why).map(([k, v]) => v + ': ' + k).join('; ') + ')' : ''));
+  if (tally.busy) bits.push(tally.busy + ' skipped because they are loaded on a deck or previewing');
+  note.textContent = (g ? 'Grouping "' + g + '": ' : 'Grouping removed: ') + (bits.join(', ') || 'nothing changed') + '.';
+  toast(bits.length ? 'Done. ' + bits[0] + '.' : 'Nothing changed.');
+}
+$('#grpApply').addEventListener('click', () => applyGrouping($('#grpInput').value, false));
+$('#grpRemove').addEventListener('click', () => applyGrouping('', true));
+$('#grpInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyGrouping(e.target.value, false); } });
+if (!window.showDirectoryPicker) { $('#grpWrite').checked = false; $('#grpWrite').disabled = true; $('#grpWrite').parentElement.title = 'Writing into files needs Chrome, Edge or the Windows app, with a folder opened by "Open folder and remember".'; }
+
 window.__boothReady = restoreLibrary().then(() => { if (window.showDirectoryPicker && window.indexedDB) return renderRemembered(true); }).catch(() => {});
 // The Windows app calls this right after the page loads, with a user gesture, so folders reconnect with no click.
 window.__boothReconnect = async () => { await window.__boothReady; if (window.__boothGo) await window.__boothGo(); };
