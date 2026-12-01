@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0d0f13">
+<meta name="theme-color" content="#07080a">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <title>Booth Remote</title>
 <style>
-:root{--bg:#0d0f13;--panel:#151922;--panel-2:#1b212c;--line:#2a3240;--fg:#e7ebf2;--dim:#8792a5;--a:#ff7b3a;--b:#35d6c5;--ok:#4ade80;--bad:#f87171;color-scheme:dark}
+:root{--bg:#07080a;--panel:#121317;--panel-2:#191b21;--line:#262932;--fg:#dde2ea;--dim:#8a93a3;--a:#2d9bff;--b:#ff9631;--ui:#2d9bff;--ok:#4ade80;--bad:#f87171;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
 body{background:var(--bg);color:var(--fg);font:500 15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:12px max(12px,env(safe-area-inset-right)) 28px max(12px,env(safe-area-inset-left));touch-action:manipulation;user-select:none;-webkit-user-select:none}
@@ -54,6 +54,37 @@ input[type=range]{width:100%;height:36px;accent-color:var(--ac,var(--fg))}
 .item button{min-height:44px;min-width:46px;padding:6px 10px}
 .item .la{color:var(--a)}.item .lb{color:var(--b)}
 .toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--fg);color:#0d0f13;padding:10px 16px;border-radius:10px;font-weight:700;z-index:9;max-width:90vw}
+/* match the desktop look: dark console, blue deck A, orange deck B, bevelled uppercase buttons */
+button{background:linear-gradient(#262932,#1b1d24);border:1px solid #30343f;border-radius:6px;font-size:12.5px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--fg);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+button:disabled{opacity:.4}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--ui);outline-offset:2px}
+button.on{background:var(--ac,var(--ui));border-color:var(--ac,var(--ui));color:#04121f;outline:0}
+button.big{font-size:15px}
+input[type=text],input[type=password],input[type=tel],input[type=number],select{background:#0b0c0f;border-radius:6px}
+.top{padding-bottom:10px;border-bottom:1px solid var(--line)}
+.top h1,.gate h1{color:var(--ui);font-size:13px;letter-spacing:.24em}
+.tabs{gap:0;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.tabs button{border:0;border-radius:0;background:var(--panel);box-shadow:none;color:var(--dim)}
+.tabs button.on{background:var(--ui);color:#04121f}
+.card{background:var(--panel);border-radius:8px;border-top-width:3px}
+.tag{border-radius:4px}
+.head{padding-bottom:2px}
+.ttl{font-size:15px}
+.tm{font-size:15px;color:var(--ac,var(--fg))}
+.bar{background:#0b0c0f;border-radius:2px;height:6px}
+.lbl{font-size:11px;letter-spacing:.14em;color:var(--ui)}
+.dk .lbl{color:var(--dim)}
+details.more{border:1px solid var(--line);border-radius:6px;background:#0f1013}
+details.more>summary{list-style:none;cursor:pointer;padding:12px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);min-height:44px;display:flex;align-items:center;gap:8px}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::before{content:'\25B8';font-size:11px;transition:transform .15s}
+details.more[open]>summary{color:var(--fg)}
+details.more[open]>summary::before{transform:rotate(90deg)}
+details.more>.in{display:grid;gap:10px;padding:0 10px 12px}
+.item{border:1px solid var(--line);background:var(--panel);border-radius:6px}
+.row{grid-auto-columns:minmax(0,1fr)}.row button{min-width:0;padding-inline:4px}.row .big{font-size:13px}
+.card{overflow:hidden}
+.toast{border-radius:6px}
 </style>
 </head>
 <body>
@@ -155,12 +186,16 @@ function buildDeck(k) {
     <div class="row"><button data-r="loop">Loop</button><button data-r="sync">Sync</button><button data-r="treset">Tempo 0</button><button data-r="eject">Eject</button></div>
     <div class="lbl"><span>Tempo</span><span class="mono" data-r="rate">1.00x</span></div>
     <div class="row" style="grid-auto-columns:auto 1fr auto"><button data-r="tdn">−</button><input type="range" min="-16" max="16" step="0.5" value="0" data-r="tempo" aria-label="Deck ${k} tempo"><button data-r="tup">+</button></div>
-    <div class="lbl"><span>Beat loop</span><span class="mono dim" data-r="loc"></span></div>
-    <div class="row">${[1, 2, 4, 8].map(n => `<button data-bl="${n}">${n}</button>`).join('')}<button data-r="bjm">◀4</button><button data-r="bjp">4▶</button></div>
-    <div class="lbl"><span>EQ and filter (local files)</span><button data-r="pfl" style="padding:4px 10px">Cue 🎧</button></div>
-    <div class="eqs">${[['lo', 'Low'], ['mi', 'Mid'], ['hi', 'High'], ['fl', 'Filter']].map(([e, n]) => `<label>${n}<input type="range" min="0" max="100" value="50" data-eq="${e}" aria-label="Deck ${k} ${n}"></label>`).join('')}</div>
     <div class="lbl"><span>Volume</span><span class="mono" data-r="bpm"></span></div>
-    <input type="range" min="0" max="100" value="100" data-r="vol" aria-label="Deck ${k} volume">`;
+    <input type="range" min="0" max="100" value="100" data-r="vol" aria-label="Deck ${k} volume">
+    <details class="more"><summary>Beat loops and jumps</summary><div class="in">
+      <div class="lbl"><span>Beat loop</span><span class="mono dim" data-r="loc"></span></div>
+      <div class="row">${[1, 2, 4, 8].map(n => `<button data-bl="${n}">${n}</button>`).join('')}<button data-r="bjm">◀4</button><button data-r="bjp">4▶</button></div>
+    </div></details>
+    <details class="more"><summary>EQ, filter and headphone cue</summary><div class="in">
+      <div class="lbl"><span>Local files only</span><button data-r="pfl" style="padding:4px 10px;min-height:36px">Cue 🎧</button></div>
+      <div class="eqs">${[['lo', 'Low'], ['mi', 'Mid'], ['hi', 'High'], ['fl', 'Filter']].map(([e, n]) => `<label>${n}<input type="range" min="0" max="100" value="50" data-eq="${e}" aria-label="Deck ${k} ${n}"></label>`).join('')}</div>
+    </div></details>`;
   const r = n => c.querySelector('[data-r="' + n + '"]');
   const el = deckEl[k] = { root: c, r };
   r('play').onclick = () => send({ a: 'play', deck: k });

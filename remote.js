@@ -5,12 +5,13 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const REMOTE_FILES = { '/': 'remote.html', '/remote.html': 'remote.html', '/icon-192.png': 'icon-192.png' };
+const REMOTE_FILES = { '/': 'remote.html', '/remote.html': 'remote.html', '/request': 'guest.html', '/guest.html': 'guest.html', '/icon-192.png': 'icon-192.png' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.png': 'image/png' };
 const LOOPBACK = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
 
 function createHub(appRoot, lanPort) {
-  let pin = '', lan = null, lanActual = 0;
+  let pin = '', lan = null, lanActual = 0, guestOn = false;
+  const guestHits = new Map();
   let state = 'null', library = '[]';
   const phones = new Set(), hosts = new Set(), fails = new Map();
 
@@ -36,12 +37,12 @@ function createHub(appRoot, lanPort) {
     return out;
   };
 
-  async function configure(wantOn, newPin) {
-    pin = String(newPin || '').replace(/\D/g, '');
+  async function configure(wantOn, newPin, guest) {
+    pin = String(newPin || '').replace(/\D/g, ''); guestOn = !!guest;
     if (pin.length < 4) wantOn = false;
     if (wantOn && !lan) await startLan();
     else if (!wantOn && lan) stopLan();
-    return { enabled: !!lan, port: lanActual, urls: lan ? urls() : [] };
+    return { enabled: !!lan, port: lanActual, urls: lan ? urls() : [], guest: !!lan && guestOn };
   }
   function startLan() {
     return new Promise(resolve => {
@@ -79,6 +80,22 @@ function createHub(appRoot, lanPort) {
         res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'text/plain', 'Cache-Control': 'no-cache' }); res.end(data);
       });
     }
+    /* guests: no PIN, and the only thing they can do is send a song request */
+    if (p === '/guest/status' && req.method === 'GET') return json(res, 200, { open: guestOn && hosts.size > 0 });
+    if (p === '/guest/request' && req.method === 'POST') {
+      if (!guestOn) return json(res, 403, { error: 'Requests are closed right now.' });
+      if (!hosts.size) return json(res, 503, { error: 'The DJ is not ready right now.' });
+      const ip = req.socket.remoteAddress, now = Date.now(), h = (guestHits.get(ip) || []).filter(t => now - t < 600000);
+      if (h.length && now - h[h.length - 1] < 15000) return json(res, 429, { error: 'Please wait a few seconds before sending another.' });
+      if (h.length >= 8) return json(res, 429, { error: 'That is plenty for now. Ask the DJ in person.' });
+      let b; try { b = JSON.parse(await readBody(req, 2000)); } catch (e) { return json(res, 400, { error: 'Bad request' }); }
+      const clean = (v, n) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+      const song = clean(b.song, 120), from = clean(b.from, 30);
+      if (song.length < 2) return json(res, 400, { error: 'Type a song and artist first.' });
+      h.push(now); guestHits.set(ip, h);
+      hosts.forEach(r => send(r, 'guest', JSON.stringify({ song, from })));
+      return json(res, 200, { ok: true });
+    }
     if (!['/auth', '/events', '/library', '/cmd'].includes(p)) { res.writeHead(404); return res.end(); }
     const given = req.headers['x-pin'] || u.searchParams.get('pin');
     if (!authOk(req, res, given)) return;
@@ -103,7 +120,7 @@ function createHub(appRoot, lanPort) {
       if (p === '/host/commands' && req.method === 'GET') { sse(req, res, hosts); send(res, 'status', status()); broadcastStatus(); return; }
       if (p === '/host/state' && req.method === 'POST') { state = await readBody(req, 100000); phones.forEach(r => send(r, 'state', state)); res.writeHead(204); return res.end(); }
       if (p === '/host/library' && req.method === 'POST') { library = await readBody(req, 8e6); phones.forEach(r => send(r, 'library', '1')); res.writeHead(204); return res.end(); }
-      if (p === '/host/config' && req.method === 'POST') { const c = JSON.parse(await readBody(req, 2000)); return json(res, 200, await configure(!!c.enabled, c.pin)); }
+      if (p === '/host/config' && req.method === 'POST') { const c = JSON.parse(await readBody(req, 2000)); return json(res, 200, await configure(!!c.enabled, c.pin, !!c.guest)); }
     } catch (e) { return json(res, 400, { error: String(e.message || e) }); }
     res.writeHead(404); res.end();
   }

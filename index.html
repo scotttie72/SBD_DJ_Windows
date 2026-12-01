@@ -59,6 +59,7 @@ input[type=text],input[type=number],input[type=password],select{background:var(-
 #libList .item{display:grid;grid-template-columns:var(--lcols);gap:8px;align-items:center}
 #libList .item>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #libList .item .c{font-size:12px;color:var(--dim)}
+#libList .item .c.det{font-style:italic;opacity:.8}
 #libList .item .c.num{text-align:right;font-variant-numeric:tabular-nums}
 #libList .item .t{flex:none}
 #libList .item .acts{display:flex;gap:4px;overflow:visible}
@@ -271,6 +272,35 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
 .nsr textarea{background:#0a0b0e;border:1px solid #2a2d36;border-radius:3px;padding:7px 9px;color:var(--fg);font:inherit;font-size:13px;resize:vertical;min-width:0;width:100%}
 .chk{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--dim);cursor:pointer}
 .chk input{margin:0}
+/* tidy layout */
+.libtop{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(120px,.5fr) minmax(100px,.35fr) minmax(130px,.45fr);gap:8px;align-items:center}
+.libtop select{min-width:0;width:100%}
+.libbar{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+.libbar .grpb{display:flex;flex-wrap:wrap;gap:6px;padding-right:18px;border-right:1px solid var(--line)}
+.libbar .grpb:last-child{border-right:0;padding-right:0}
+#dupPanel{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:8px;background:var(--panel-2,#15171d)}
+#dupPanel[hidden]{display:none}
+#dupPanel .dlist{max-height:340px;overflow:auto;display:grid;gap:8px}
+#dupPanel .dg{border:1px solid var(--line);border-radius:6px;padding:6px 8px;display:grid;gap:2px}
+#dupPanel .dg h4{margin:0 0 2px;font-size:13px}
+#dupPanel label{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;font-size:12px;color:var(--dim)}
+#dupPanel label span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dupPanel label.keep{color:var(--fg)}
+details.more{border:1px solid var(--line);border-radius:6px;background:transparent;padding:0}
+details.more>summary{cursor:pointer;padding:6px 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+details.more[open]>summary{color:var(--fg)}
+details.more>.row,details.more>.status{padding:0 10px 10px}
+#libList{align-content:start}
+.tools .tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px;padding-bottom:8px}
+.tools .tabs button{padding:6px 12px;background:transparent;border:1px solid transparent;color:var(--dim)}
+.tools .tabs button[aria-selected=true]{color:var(--fg);border-color:var(--accent);background:var(--panel-2)}
+.tools .tabpane{border:0!important;background:none!important;padding:0!important;margin:0!important;box-shadow:none!important}
+.tools .tabpane.off{display:none!important}
+.tools .tabpane>h2:not(:has(button)){display:none}
+.deck .tb{padding:5px 8px}
+.deck .jog{width:128px;height:128px}
+.deck .hot button{padding:5px 0}
+@media (max-width:900px){.libtop{grid-template-columns:minmax(0,1fr) auto}.libtop select{grid-column:1/-1}.libbar .grpb{border-right:0;padding-right:0}}
 </style>
 </head>
 <body>
@@ -318,7 +348,120 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
     <div id="slotB"></div>
   </div>
 
-  <section class="crate pro" id="proPanel" aria-label="Headphones, meter and recording">
+
+
+
+
+  <section class="crate" id="libPanel" aria-label="Local library">
+    <h2>Local library</h2>
+    <div class="libtop">
+      <input type="search" id="libFilter" placeholder="Search title, artist, album, genre, grouping, year, key, BPM, folder…" aria-label="Search library">
+      <button id="libFilterClear" aria-label="Clear search" title="Clear search">×</button>
+      <select id="libGroup" aria-label="Group library by" >
+        <option value="none">No grouping</option>
+        <option value="folder">Group by folder</option>
+        <optgroup label="From file tags">
+          <option value="artist">Group by artist</option>
+          <option value="album">Group by album</option>
+          <option value="genre">Group by genre</option>
+          <option value="year">Group by year</option>
+          <option value="decade">Group by decade</option>
+          <option value="key">Group by key (Camelot)</option>
+          <option value="grouping">Group by grouping tag</option>
+        </optgroup>
+        <option value="bpm">Group by BPM</option>
+        <option value="letter">Group by first letter</option>
+        <option value="type">Group by file type</option>
+      </select>
+      <select id="libYear" aria-label="Show only tracks from this year"  disabled><option value="">No year tags</option></select>
+      <select id="libGrouping" aria-label="Show only tracks with this grouping tag"  disabled><option value="">No grouping tags</option></select>
+    </div>
+    <div class="status mono" id="libCount" aria-live="polite"></div>
+    <div class="status mono" id="bgStat" aria-live="polite" hidden></div>
+    <div class="pvbar" id="pvBar" hidden>
+      <button id="pvStop" title="Stop the preview">■ Stop</button>
+      <span class="pvname" id="pvName"></span>
+      <input type="range" id="pvSeek" min="0" max="1000" value="0" aria-label="Preview position">
+      <span class="mono dim" id="pvTime">0:00</span>
+      <label class="pvlvl">Level<input type="range" id="pvLvl" min="0" max="100" value="80" aria-label="Preview level"></label>
+      <button id="pvA" class="la" title="Load the previewed track on deck A">Load A</button>
+      <button id="pvB" class="lb" title="Load the previewed track on deck B">Load B</button>
+    </div>
+    <div class="row" id="libRememberRow">
+      <button id="libRemember" hidden title="Pick a folder once. Booth remembers it and offers to reconnect next time.">Open folder and remember</button>
+      <span id="libRemembered" class="row"></span>
+    </div>
+    <div class="libbar" role="toolbar" aria-label="Library actions">
+      <div class="grpb" aria-label="Add music">
+        <button id="libFolder">Open folder</button>
+        <button id="libFiles">Add files</button>
+        <button id="libRefresh" title="Rescan your remembered folders for new, changed or removed music and updated tags">Refresh</button>
+      </div>
+      <div class="grpb" aria-label="Selection">
+        <button id="selShown" title="Tick every track that matches the search">Select shown</button>
+        <button id="selNone">Clear selection</button>
+      </div>
+      <div class="grpb" aria-label="Send the selection to">
+        <button id="libSide" title="Add the ticked tracks to the side list">Add to side list</button>
+        <button id="selQueue" title="Add the selection (or everything shown) to the end of the Auto DJ queue">Add to Auto DJ queue</button>
+        <button id="libAuto" title="Load the ticked tracks, or everything shown if none are ticked, into the Auto DJ queue. It starts when you press Start auto DJ.">Load into Auto DJ</button>
+        <button id="selCrate" title="Add the selection (or everything shown) to the crate chosen below">Add to crate</button>
+      </div>
+    </div>
+    <details class="more" id="libCrates"><summary>Crates</summary>
+    <div class="row">
+      <select id="crSel" aria-label="Saved crates" style="flex:1 1 140px"><option value="">Crates…</option></select>
+      <input type="text" id="crName" placeholder="Crate name" aria-label="Crate name" style="flex:1 1 120px">
+      <button id="crNew" title="Create an empty crate with the name typed here, then use Add to crate to fill it">New crate</button>
+      <button id="crSaveQ" title="Save the Auto DJ queue as a crate">Save queue</button>
+      <button id="crSaveL" title="Save the ticked tracks, or everything shown if none are ticked, as a new crate">Save as crate</button>
+      <button id="crLoad">Load to Auto DJ</button>
+      <button id="crDel">Delete</button>
+    </div>
+    </details>
+    <details class="more" id="libTags"><summary>Grouping tags</summary>
+    <div class="row" id="grpBar">
+      <input type="text" id="grpInput" list="grpList" placeholder="Grouping tag, for example Warm up" aria-label="Grouping tag to apply to the ticked tracks" style="flex:1 1 170px" autocomplete="off">
+      <datalist id="grpList"></datalist>
+      <label class="chk" title="Also write the grouping into each file's own tags (MP3, FLAC and M4A). Otherwise it is only remembered inside Booth."><input type="checkbox" id="grpWrite" checked> Save into file tags</label>
+      <button id="grpApply" title="Set this grouping on the ticked tracks">Set grouping on ticked</button>
+      <button id="grpRemove" title="Remove the grouping from the ticked tracks">Remove grouping</button>
+    </div>
+    <div class="status mono" id="grpNote" aria-live="polite" hidden></div>
+    </details>
+    <details class="more" id="libMore"><summary>More library tools</summary>
+      <div class="row">
+      <button id="m3uBtn" title="Import an .m3u or .m3u8 playlist as a crate. Open your music folder first so Booth can find the files.">Import M3U</button>
+      <input type="file" id="m3uFile"      <input type="file" id="m3uFile" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain" hidden>
+      <button id="libAnalyze" title="Detect the BPM of every track so you can group by tempo">Analyze BPM</button>
+        <label class="chk" title="While no deck is playing, Booth quietly works out the BPM, key and loudness of tracks that do not have them yet."><input type="checkbox" id="autoAn"> Analyze in the background</label>
+        <label class="chk" title="Rescan quietly when you come back to Booth (at most every two minutes)"><input type="checkbox" id="libAutoRefresh"> Auto-refresh</label>
+        <button id="dupFind" title="Find the same song stored more than once (different folders or formats)">Find duplicates</button>
+        <button id="libClear" title="Empty the library list (your files are not touched)">Clear library</button>
+      </div>
+    </details>
+    <input type="file" id="fileFolder" webkitdirectory multiple hidden>
+    <input type="file" id="fileMulti"accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus" multiple hidden>
+    <div class="status mono" id="libStatus">Plays music from your device, offline. Draws a waveform and detects BPM on load.</div>
+    <div class="dup" id="dupPanel" hidden>
+      <div class="row"><strong id="dupTitle">Duplicates</strong><span style="flex:1"></span><button id="dupHide">Hide the ticked copies</button><button id="dupRestore">Show hidden again</button><button id="dupClose" aria-label="Close duplicates">×</button></div>
+      <div class="status mono" id="dupNote">Booth never deletes files. Hiding a copy only removes it from this library list.</div>
+      <div class="dlist" id="dupList"></div>
+    </div>
+    <div class="lhead" id="libHead" role="row" aria-label="Library columns. Click a heading to sort."></div>
+    <div class="list" id="libList"></div>
+  </section>
+  <section class="crate tools" id="tools" aria-label="Settings and tools">
+    <div class="tabs" id="toolTabs" role="tablist"></div>
+  <section data-tab="Set list" class="tabpane crate" id="setPanel" aria-label="Set list">
+    <h2>Set list</h2>
+    <div class="status mono" id="setStat">Tracks are logged when they become audible in the mix.</div>
+    <div class="list" id="setList"></div>
+    <div class="row">
+      <button id="setCopy">Copy</button><button id="setTxt">Download .txt</button><button id="setCsv">Download .csv</button><button id="setM3u">Download .m3u</button><button id="setClear">Clear</button>
+    </div>
+  </section>
+  <section data-tab="Output" class="tabpane crate pro" id="proPanel" aria-label="Headphones, meter and recording">
     <h2>Output, headphones and recording</h2>
     <div class="row">
       <label style="flex:1 1 220px">Main sound output
@@ -345,149 +488,13 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
     <div class="meter" aria-label="Master level"><i id="meterBar"></i></div>
     <div class="row">
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="quant" checked> Quantize cues and loops to the beat</label>
+      <label style="display:flex;gap:6px;align-items:center" title="Booth measures how loud each local track is and turns quiet or loud ones toward the same level when you load them. Aims for about -14 LUFS."><input type="checkbox" id="autoGain"> Match volume between tracks</label>
       <button id="recBtn">● Record mix</button>
       <span class="status mono" id="recStat">EQ, filter, cue and recording work on local files. YouTube plays through its own player and cannot be processed.</span>
     </div>
     <div class="status mono" id="hpNote"></div>
   </section>
-
-  <section class="crate" id="ytPanel" aria-label="YouTube account and ads">
-    <h2>YouTube account and ads</h2>
-    <div class="tnote" style="line-height:1.5">
-      Booth plays YouTube through YouTube's own player, so ads follow your YouTube account in <b>this browser</b>. Booth cannot sign in for you or remove ads itself. If the browser is signed in to an account with an active <b>YouTube Premium</b> membership, the player should stop showing ads.
-    </div>
-    <div class="row">
-      <a class="btn" href="https://www.youtube.com/" target="_blank" rel="noopener">1. Sign in to YouTube</a>
-      <a class="btn" href="https://www.youtube.com/paid_memberships" target="_blank" rel="noopener">2. Check my membership</a>
-      <a class="btn" href="https://support.google.com/youtube/answer/7437519" target="_blank" rel="noopener">Still seeing ads?</a>
-    </div>
-    <div class="tnote" id="ytNote" style="line-height:1.5">
-      <b>Checklist:</b> sign in with the same Chrome profile that runs Booth. Allow cookies for youtube.com. A YouTube Music Premium plan on its own may not remove ads on videos, so check that your membership is YouTube Premium. Premium only works in countries where it is offered.
-    </div>
-  </section>
-
-  <section class="crate" id="keysPanel" aria-label="Keyboard and help">
-    <h2>Keyboard and help</h2>
-    <details><summary>Keyboard shortcuts (click a key to change it)</summary>
-      <div id="keysList" class="list" style="margin-top:8px"></div>
-      <div class="row"><button id="keysReset">Reset to defaults</button></div>
-    </details>
-    <details><summary>Quick guide</summary>
-      <div class="tnote" style="line-height:1.5;margin-top:8px">
-        <b>Load music:</b> paste a YouTube or YouTube Music link into a deck, search, or open a folder of audio files.<br>
-        <b>Local files only:</b> EQ, filter, headphone cue, beat grid, rolling waveform, recording and Auto DJ phrase mixing. YouTube plays inside its own player, which web pages cannot process.<br>
-        <b>Headphones:</b> choose a separate sound device, or channels 3 and 4 if your interface has them, then press Cue 🎧 on a deck. Slide Cue ◀ ▶ Master to blend.<br>
-        <b>Beats:</b> Sync matches tempo and beat. Quantize snaps cues and loops to the grid. If the grid is off, move to a beat and press Grid here.<br>
-        <b>Controllers:</b> use the Controllers panel. MIDI learn lets you map any control, including EQ, filter and cue.<br>
-        <b>Double-click</b> any EQ or filter knob to centre it.
-      </div>
-    </details>
-  </section>
-
-  <section class="crate" id="setPanel" aria-label="Set list">
-    <h2>Set list</h2>
-    <div class="status mono" id="setStat">Tracks are logged when they become audible in the mix.</div>
-    <div class="list" id="setList"></div>
-    <div class="row">
-      <button id="setCopy">Copy</button><button id="setTxt">Download .txt</button><button id="setCsv">Download .csv</button><button id="setM3u">Download .m3u</button><button id="setClear">Clear</button>
-    </div>
-  </section>
-
-  <section class="crate" id="libPanel" aria-label="Local library">
-    <h2>Local library</h2>
-    <div class="row">
-      <input type="search" id="libFilter" placeholder="Search title, artist, album, genre, grouping, year, key, BPM, folder…" aria-label="Search library" style="flex:1 1 240px">
-      <button id="libFilterClear" aria-label="Clear search" title="Clear search">×</button>
-    </div>
-    <div class="status mono" id="libCount" aria-live="polite"></div>
-    <div class="pvbar" id="pvBar" hidden>
-      <button id="pvStop" title="Stop the preview">■ Stop</button>
-      <span class="pvname" id="pvName"></span>
-      <input type="range" id="pvSeek" min="0" max="1000" value="0" aria-label="Preview position">
-      <span class="mono dim" id="pvTime">0:00</span>
-      <label class="pvlvl">Level<input type="range" id="pvLvl" min="0" max="100" value="80" aria-label="Preview level"></label>
-      <button id="pvA" class="la" title="Load the previewed track on deck A">Load A</button>
-      <button id="pvB" class="lb" title="Load the previewed track on deck B">Load B</button>
-    </div>
-    <div class="row" id="grpBar">
-      <input type="text" id="grpInput" list="grpList" placeholder="Grouping tag, for example Warm up" aria-label="Grouping tag to apply to the ticked tracks" style="flex:1 1 170px" autocomplete="off">
-      <datalist id="grpList"></datalist>
-      <label class="chk" title="Also write the grouping into each file's own tags (MP3, FLAC and M4A). Otherwise it is only remembered inside Booth."><input type="checkbox" id="grpWrite" checked> Save into file tags</label>
-      <button id="grpApply" title="Set this grouping on the ticked tracks">Set grouping on ticked</button>
-      <button id="grpRemove" title="Remove the grouping from the ticked tracks">Remove grouping</button>
-    </div>
-    <div class="status mono" id="grpNote" aria-live="polite" hidden></div>
-    <div class="row" id="selBar">
-      <button id="selShown" title="Tick every track that matches the search">Select shown</button>
-      <button id="selNone">Clear selection</button>
-      <button id="selQueue" title="Add the selection (or everything shown) to the end of the Auto DJ queue">Add to Auto DJ queue</button>
-      <button id="selCrate" title="Add the selection (or everything shown) to the crate chosen below">Add to crate</button>
-    </div>
-    <div class="row">
-      <button id="libFolder">Open folder</button>
-      <button id="libFiles">Add files</button>
-      <button id="m3uBtn" title="Import an .m3u or .m3u8 playlist as a crate. Open your music folder first so Booth can find the files.">Import M3U</button>
-      <input type="file" id="m3uFile" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain" hidden>
-      <button id="libSide" title="Add the ticked tracks to the side list">Add to side list</button>
-      <button id="libAuto" title="Load the ticked tracks, or everything shown if none are ticked, into the Auto DJ queue. It starts when you press Start auto DJ.">Load into Auto DJ</button>
-      <button id="libRefresh" title="Rescan your remembered folders for new, changed or removed music and updated tags">Refresh</button>
-      <label class="chk" title="Rescan quietly when you come back to Booth (at most every two minutes)"><input type="checkbox" id="libAutoRefresh"> Auto-refresh</label>
-      <button id="libClear">Clear</button>
-    </div>
-    <div class="row" id="libRememberRow">
-      <button id="libRemember" hidden title="Pick a folder once. Booth remembers it and offers to reconnect next time.">Open folder and remember</button>
-      <span id="libRemembered" class="row"></span>
-    </div>
-    <div class="row">
-      <select id="crSel" aria-label="Saved crates" style="flex:1 1 140px"><option value="">Crates…</option></select>
-      <input type="text" id="crName" placeholder="Crate name" aria-label="Crate name" style="flex:1 1 120px">
-      <button id="crNew" title="Create an empty crate with the name typed here, then use Add to crate to fill it">New crate</button>
-      <button id="crSaveQ" title="Save the Auto DJ queue as a crate">Save queue</button>
-      <button id="crSaveL" title="Save the ticked tracks, or everything shown if none are ticked, as a new crate">Save as crate</button>
-      <button id="crLoad">Load to Auto DJ</button>
-      <button id="crDel">Delete</button>
-    </div>
-    <input type="file" id="fileFolder" webkitdirectory multiple hidden>
-    <input type="file" id="fileMulti" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus" multiple hidden>
-    <div class="row">
-      <select id="libGroup" aria-label="Group library by" style="flex:1 1 160px">
-        <option value="none">No grouping</option>
-        <option value="folder">Group by folder</option>
-        <optgroup label="From file tags">
-          <option value="artist">Group by artist</option>
-          <option value="album">Group by album</option>
-          <option value="genre">Group by genre</option>
-          <option value="year">Group by year</option>
-          <option value="decade">Group by decade</option>
-          <option value="key">Group by key (Camelot)</option>
-          <option value="grouping">Group by grouping tag</option>
-        </optgroup>
-        <option value="bpm">Group by BPM</option>
-        <option value="letter">Group by first letter</option>
-        <option value="type">Group by file type</option>
-      </select>
-      <select id="libYear" aria-label="Show only tracks from this year" style="flex:1 1 130px" disabled><option value="">No year tags</option></select>
-      <select id="libGrouping" aria-label="Show only tracks with this grouping tag" style="flex:1 1 160px" disabled><option value="">No grouping tags</option></select>
-      <button id="libAnalyze" title="Detect the BPM of every track so you can group by tempo">Analyze BPM</button>
-    </div>
-    <div class="status mono" id="libStatus">Plays music from your device, offline. Draws a waveform and detects BPM on load.</div>
-    <div class="lhead" id="libHead" role="row" aria-label="Library columns. Click a heading to sort."></div>
-    <div class="list" id="libList"></div>
-  </section>
-
-  <section class="crate" id="remotePanel" aria-label="Phone remote" hidden>
-    <h2>Phone remote</h2>
-    <div class="row">
-      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="remoteOn"> Allow phone remote on this Wi-Fi network</label>
-      <label style="display:flex;gap:8px;align-items:center">PIN <input type="text" id="remotePin" inputmode="numeric" maxlength="8" style="width:110px" aria-label="Remote PIN"></label>
-    </div>
-    <div class="status mono" id="remoteUrl">Off</div>
-    <canvas id="remoteQr" hidden aria-label="QR code that opens the remote on your phone and enters the PIN"></canvas>
-    <div class="status mono" id="remotePhones">No phone connected</div>
-    <p class="keys" style="margin:0">On your phone, connected to the same Wi-Fi, open the address above in a browser and type the PIN. The first time, Windows asks to allow Booth through the firewall. Choose Private networks.</p>
-  </section>
-
-  <section class="crate ctl" aria-label="Controllers">
+  <section data-tab="Controllers" class="tabpane crate ctl" aria-label="Controllers">
     <h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px">Controllers <button id="ctlMin" aria-expanded="true" aria-controls="ctlBody" title="Hide or show the controller settings">Minimize</button></h2>
     <div class="ctlcols" id="ctlBody">
       <div class="ctlcol">
@@ -520,8 +527,23 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
       </div>
     </div>
   </section>
-
-  <section class="crate" aria-label="Crate">
+  <section data-tab="Phone remote" class="tabpane crate" id="remotePanel" aria-label="Phone remote" hidden>
+    <h2>Phone remote</h2>
+    <div class="row">
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="remoteOn"> Allow phone remote on this Wi-Fi network</label>
+      <label style="display:flex;gap:8px;align-items:center">PIN <input type="text" id="remotePin" inputmode="numeric" maxlength="8" style="width:110px" aria-label="Remote PIN"></label>
+    </div>
+    <div class="status mono" id="remoteUrl">Off</div>
+    <canvas id="remoteQr" hidden aria-label="QR code that opens the remote on your phone and enters the PIN"></canvas>
+    <div class="status mono" id="remotePhones">No phone connected</div>
+    <div class="row" style="margin-top:6px">
+      <label style="display:flex;gap:8px;align-items:center" title="Guests on the same Wi-Fi can open a simple page and send you song requests. They can do nothing else and need no PIN."><input type="checkbox" id="guestOn"> Let guests send song requests</label>
+    </div>
+    <div class="status mono" id="guestUrl" hidden></div>
+    <canvas id="guestQr" hidden aria-label="QR code for the guest request page"></canvas>
+    <p class="keys" style="margin:0">On your phone, connected to the same Wi-Fi, open the address above in a browser and type the PIN. The first time, Windows asks to allow Booth through the firewall. Choose Private networks.</p>
+  </section>
+  <section data-tab="YouTube crate" class="tabpane crate" aria-label="Crate">
     <h2>Crate</h2>
     <div class="add">
       <input type="text" id="crateInput" placeholder="Paste a YouTube or YouTube Music link, or a playlist link" aria-label="Add to crate">
@@ -531,6 +553,41 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
     <div class="list" id="crateList"></div>
     <p class="keys">Keyboard shortcuts can be changed in the Keyboard and help panel. Click an empty hot cue to set it, click again to jump, Shift-click to clear.</p>
   </section>
+  <section data-tab="YouTube account" class="tabpane crate" id="ytPanel" aria-label="YouTube account and ads">
+    <h2>YouTube account and ads</h2>
+    <div class="tnote" style="line-height:1.5">
+      Booth plays YouTube through YouTube's own player, so ads follow your YouTube account in <b>this browser</b>. Booth cannot sign in for you or remove ads itself. If the browser is signed in to an account with an active <b>YouTube Premium</b> membership, the player should stop showing ads.
+    </div>
+    <div class="row">
+      <a class="btn" href="https://www.youtube.com/" target="_blank" rel="noopener">1. Sign in to YouTube</a>
+      <a class="btn" href="https://www.youtube.com/paid_memberships" target="_blank" rel="noopener">2. Check my membership</a>
+      <a class="btn" href="https://support.google.com/youtube/answer/7437519" target="_blank" rel="noopener">Still seeing ads?</a>
+    </div>
+    <div class="tnote" id="ytNote" style="line-height:1.5">
+      <b>Checklist:</b> sign in with the same Chrome profile that runs Booth. Allow cookies for youtube.com. A YouTube Music Premium plan on its own may not remove ads on videos, so check that your membership is YouTube Premium. Premium only works in countries where it is offered.
+    </div>
+  </section>
+  <section data-tab="Help" class="tabpane crate" id="keysPanel" aria-label="Keyboard and help">
+    <h2>Keyboard and help</h2>
+    <details><summary>Keyboard shortcuts (click a key to change it)</summary>
+      <div id="keysList" class="list" style="margin-top:8px"></div>
+      <div class="row"><button id="keysReset">Reset to defaults</button></div>
+    </details>
+    <details><summary>Quick guide</summary>
+      <div class="tnote" style="line-height:1.5;margin-top:8px">
+        <b>Load music:</b> paste a YouTube or YouTube Music link into a deck, search, or open a folder of audio files.<br>
+        <b>Local files only:</b> EQ, filter, headphone cue, beat grid, rolling waveform, recording and Auto DJ phrase mixing. YouTube plays inside its own player, which web pages cannot process.<br>
+        <b>Headphones:</b> choose a separate sound device, or channels 3 and 4 if your interface has them, then press Cue 🎧 on a deck. Slide Cue ◀ ▶ Master to blend.<br>
+        <b>Beats:</b> Sync matches tempo and beat. Quantize snaps cues and loops to the grid. If the grid is off, move to a beat and press Grid here.<br>
+        <b>Controllers:</b> use the Controllers panel. MIDI learn lets you map any control, including EQ, filter and cue.<br>
+        <b>Double-click</b> any EQ or filter knob to centre it.
+      </div>
+    </details>
+  </section>
+  </section>
+
+
+
 </div>
 <aside class="crate req" id="reqPanel" aria-label="Song requests">
   <h2>Requests <span id="reqCount"></span></h2>
@@ -1636,13 +1693,14 @@ const AE = {
     const lo = c.createBiquadFilter(), mi = c.createBiquadFilter(), hi = c.createBiquadFilter(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter();
     lo.type = 'lowshelf'; lo.frequency.value = 250; mi.type = 'peaking'; mi.frequency.value = 1200; mi.Q.value = 0.9; hi.type = 'highshelf'; hi.frequency.value = 3500;
     hp.type = 'highpass'; hp.frequency.value = 10; hp.Q.value = 0.7; lp.type = 'lowpass'; lp.frequency.value = 20000; lp.Q.value = 0.7;
-    const chan = c.createGain(), send = c.createGain(); send.gain.value = 0;
-    src.connect(lo); lo.connect(mi); mi.connect(hi); hi.connect(hp); hp.connect(lp); lp.connect(chan); chan.connect(AE.master); lp.connect(send); send.connect(AE.cueBus);
-    d.ae = { lo, mi, hi, hp, lp, chan, send };
+    const chan = c.createGain(), send = c.createGain(), trim = c.createGain(); send.gain.value = 0; trim.gain.value = Math.pow(10, (d.trimDb || 0) / 20);
+    src.connect(lo); lo.connect(mi); mi.connect(hi); hi.connect(hp); hp.connect(lp); lp.connect(trim); trim.connect(chan); chan.connect(AE.master); trim.connect(send); send.connect(AE.cueBus);
+    d.ae = { lo, mi, hi, hp, lp, chan, send, trim };
     chan.gain.value = el.volume; el.volume = 1;
     ['lo', 'mi', 'hi', 'fl'].forEach(k => AE.setEq(d, k, d.eq[k]));
     AE.setPfl(d, d.pfl);
   },
+  setTrim(d, db) { d.trimDb = db; if (d.ae && AE.ctx) d.ae.trim.gain.setTargetAtTime(Math.pow(10, db / 20), AE.ctx.currentTime, 0.05); },
   db: p => (p < 0.5 ? -40 + 80 * p : (p - 0.5) * 18),
   setEq(d, k, p) {
     d.eq[k] = p; const n = d.ae; if (!n) return;
@@ -1870,6 +1928,88 @@ function introOf(fine) {
   for (let i = 0; i < fine.length - 8; i++) { if (fine[i] > 0.12) { let c = 0; for (let k = 1; k <= 6; k++) if (fine[i + k] > 0.12) c++; if (c >= 4) return i / 100; } }
   return 0;
 }
+/* ---------- background analysis: key, loudness, BPM ---------- */
+const KEY_MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const KEY_MIN = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+const CAM_MAJ = ['8B', '3B', '10B', '5B', '12B', '7B', '2B', '9B', '4B', '11B', '6B', '1B'];
+const CAM_MIN = ['5A', '12A', '7A', '2A', '9A', '4A', '11A', '6A', '1A', '8A', '3A', '10A'];
+async function detectKey(ab) {
+  const sr = ab.sampleRate, x = ab.getChannelData(0);
+  const dec = Math.max(1, Math.round(sr / 11025)), fs = sr / dec, N = 8192;
+  const total = Math.min(x.length, sr * 150), start = Math.floor((x.length - total) / 2);
+  const nfr = Math.floor(total / dec / N); if (nfr < 4) return '';
+  const fr = [], hann = new Float32Array(N);
+  for (let i = 0; i < N; i++) hann[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+  for (let m = 36; m < 96; m++) { const f = 440 * Math.pow(2, (m - 69) / 12); fr.push({ pc: m % 12, c: 2 * Math.cos(2 * Math.PI * f / fs) }); }
+  const chroma = new Float64Array(12), buf = new Float32Array(N);
+  for (let f = 0; f < nfr; f++) {
+    const o = start + f * N * dec; let e = 0;
+    for (let i = 0; i < N; i++) { let a = 0; for (let k = 0; k < dec; k++) a += x[o + i * dec + k] || 0; buf[i] = (a / dec) * hann[i]; e += buf[i] * buf[i]; }
+    if (e < 1e-6) continue;
+    for (const q of fr) {
+      let s1 = 0, s2 = 0; for (let i = 0; i < N; i++) { const s0 = buf[i] + q.c * s1 - s2; s2 = s1; s1 = s0; }
+      chroma[q.pc] += Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - q.c * s1 * s2)) / Math.sqrt(e);
+    }
+    if (f % 8 === 7) await sleep(0);
+  }
+  const mean = a => a.reduce((p, c) => p + c, 0) / a.length;
+  const corr = (a, b) => { const ma = mean(a), mb = mean(b); let n = 0, da = 0, db = 0; for (let i = 0; i < 12; i++) { n += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; } return n / Math.sqrt(da * db || 1); };
+  let best = -2, out = '';
+  for (let t = 0; t < 12; t++) {
+    const rot = Array.from({ length: 12 }, (_, i) => chroma[(t + i) % 12]);
+    const a = corr(rot, KEY_MAJ), b = corr(rot, KEY_MIN);
+    if (a > best) { best = a; out = CAM_MAJ[t]; }
+    if (b > best) { best = b; out = CAM_MIN[t]; }
+  }
+  return out;
+}
+/* loudness close to LUFS: 400 ms blocks, high-passed, gated at -70 and then 10 below the average */
+function measureLoud(ab) {
+  const sr = ab.sampleRate, chs = [];
+  for (let c = 0; c < Math.min(2, ab.numberOfChannels); c++) chs.push(ab.getChannelData(c));
+  const blk = Math.round(sr * 0.4), nb = Math.floor(chs[0].length / blk); if (nb < 2) return { lufs: null, pk: 0 };
+  const a = Math.exp(-2 * Math.PI * 60 / sr), ms = new Float64Array(nb); let pk = 0;
+  chs.forEach(x => {
+    let lp = 0;
+    for (let b = 0; b < nb; b++) { let sum = 0; const o = b * blk; for (let i = 0; i < blk; i++) { const v = x[o + i]; const av = v < 0 ? -v : v; if (av > pk) pk = av; lp = a * lp + (1 - a) * v; const h = v - lp; sum += h * h; } ms[b] += sum / blk; }
+  });
+  const lu = m => -0.691 + 10 * Math.log10(m);
+  const g = [...ms].filter(m => m > 0 && lu(m) > -70); if (!g.length) return { lufs: null, pk };
+  const avg = g.reduce((p, c) => p + c, 0) / g.length, g2 = g.filter(m => lu(m) > lu(avg) - 10);
+  return { lufs: Math.round(lu(g2.reduce((p, c) => p + c, 0) / g2.length) * 10) / 10, pk: Math.round(pk * 1000) / 1000 };
+}
+var autoGain = store.get('booth.autogain', true), autoAn = store.get('booth.autoan', true);
+const GAIN_TARGET = -14;
+function trimDbFor(it) {
+  if (!autoGain || !it || typeof it.lufs !== 'number') return 0;
+  let g = Math.max(-12, Math.min(6, GAIN_TARGET - it.lufs));
+  if (it.pk > 0) g = Math.min(g, -20 * Math.log10(it.pk));
+  return Math.round(g * 10) / 10;
+}
+function applyTrim(d, it) { const db = trimDbFor(it); AE.setTrim(d, db); return db; }
+function bgDeckBusy() { return ['A', 'B'].some(k => { const d = decks[k]; try { return d.ready && d.player.getPlayerState() === 1; } catch (e) { return false; } }); }
+let bgBusy = false, bgTimer = 0, bgN = 0;
+function bgSoon(ms) { clearTimeout(bgTimer); bgTimer = setTimeout(bgKick, ms || 2500); }
+function bgStat(t) { const e = $('#bgStat'); if (e) { e.textContent = t || ''; e.hidden = !t; } }
+async function bgKick() {
+  if (!autoAn || bgBusy || !lib.length) { if (!autoAn) bgStat(''); return; }
+  if (bgDeckBusy() || analyzing || PV.playing()) { bgStat('Background analysis paused while music plays.'); return bgSoon(6000); }
+  const todo = lib.filter(x => !x.ghost && x.file && x.lufs === undefined && !x._bgTry && x.file.size <= 150e6);
+  if (!todo.length) { if (bgN) bgStat(''); bgN = 0; return; }
+  const it = todo[0]; it._bgTry = true; bgBusy = true;
+  bgStat('Analyzing in the background: ' + todo.length + ' to go.');
+  try {
+    const ab = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await it.file.arrayBuffer());
+    const L = measureLoud(ab); it.lufs = L.lufs; it.pk = L.pk;
+    if (it.bpm === undefined) { it.bpm = detectBpm(ab); it.an = true; }
+    if (!it.key) { const k = await detectKey(ab); if (k) { it.key = k; it.keyDet = true; } }
+  } catch (e) { it.lufs = null; }
+  cachePut(it); bgN++;
+  const row = document.querySelector('#libList .item[data-id="' + it.id + '"]');
+  if (row) { const b = row.querySelector('.c-bpm'), k = row.querySelector('.c-key'); if (b && it.bpm) b.textContent = String(Math.round(it.bpm)); if (k && it.key) { k.textContent = it.key; if (it.keyDet) { k.classList.add('det'); k.title = 'Detected from the audio, so it can be wrong. A key tag in the file overrides it.'; } } }
+  ['A', 'B'].forEach(k => { const d = decks[k]; if (d.local && d.lp.current() === it) applyTrim(d, it); });
+  bgBusy = false; bgTimer = setTimeout(bgKick, 150);
+}
 async function analyzeFile(item, full) {
   const hit = anCache[item.id]; if (hit && (!full || hit.fine)) return hit;
   const buf = await item.file.arrayBuffer();
@@ -1877,6 +2017,7 @@ async function analyzeFile(item, full) {
   try {
     const ab = await ctx.decodeAudioData(buf);
     const res = { peaks: peaksOf(ab), bpm: detectBpm(ab) };
+    if (full) { const L = measureLoud(ab); res.lufs = L.lufs; res.pk = L.pk; }
     const fine = finePeaks(ab); res.introAt = introOf(fine);
     if (full) { res.fine = fine; const o = onsetOf(ab, 60); res.on = o.on; res.fs = o.fs; }
     return (anCache[item.id] = res);
@@ -1884,20 +2025,22 @@ async function analyzeFile(item, full) {
 }
 async function analyzeLocal(d, item) {
   const tok = d.anTok = (d.anTok || 0) + 1, meta = d.r('lvmeta');
-  meta.textContent = 'Analyzing…';
+  meta.textContent = 'Analyzing…'; applyTrim(d, item);
   let res = anCache[item.id];
   if (!res) {
     if (item.file.size > 150e6) { meta.textContent = 'File too large to analyze. Play it, set BPM with Tap.'; if (item.tagBpm) { d.bpm = item.tagBpm; d.r('bpm').value = item.tagBpm; updateBpmRead(d); } return; }
     try { res = await analyzeFile(item, true); } catch (e) { if (tok === d.anTok) meta.textContent = 'Could not read this file for analysis.'; return; }
   }
   if (!res.fine) { try { res = await analyzeFile(item, true); } catch (e) {} }
+  if (item.lufs === undefined && res.lufs !== undefined) { item.lufs = res.lufs; item.pk = res.pk; }
+  const trimDb = tok === d.anTok && d.lp.current() === item ? applyTrim(d, item) : 0;
   const sv = tracksMem[trackKey(item)] || {};
   const bpm = sv.bpm || item.tagBpm || (res.on ? refineBpm(res.on, res.fs, res.bpm) : res.bpm); item.bpm = bpm; if (sv.bpm) d.userBpm = true; item.introAt = res.introAt || 0; item.an = true; cachePut(item);
   if (tok !== d.anTok || !d.local || d.lp.current() !== item) return;
   buildWave(d, res.peaks);
   d.fineData = res.fine || null; d.introAt = res.introAt || 0; d.gridOff = sv.gridOff != null ? sv.gridOff : (res.on && bpm ? gridFrom(res.on, res.fs, bpm) : null);
   if (bpm) { d.bpm = bpm; d.r('bpm').value = bpm; updateBpmRead(d); }
-  meta.textContent = bpm ? bpm.toFixed(1) + (item.tagBpm ? ' BPM from the file tags.' : ' BPM detected. Edit the BPM box if it looks off.') : 'BPM not detected. Use Tap.';
+  meta.textContent = (bpm ? bpm.toFixed(1) + (item.tagBpm ? ' BPM from the file tags.' : ' BPM detected. Edit the BPM box if it looks off.') : 'BPM not detected. Use Tap.') + (trimDb ? ' Volume matched ' + (trimDb > 0 ? '+' : '') + trimDb + ' dB.' : '');
 }
 function drawRoll(d, t) {
   const c = d.rv, g = c.getContext('2d'), W = c.width, H = c.height, half = W / 2, pps = W / (2 * d.zoom);
@@ -2117,12 +2260,14 @@ const labelOf = it => !it ? '' : it.artist && it.title ? it.artist + ' — ' + i
 const lib = [], libById = {}; let libN = 0;
 const AUDIO_EXT = /\.(mp3|m4a|aac|flac|wav|ogg|oga|opus|weba|webm|mp4)$/i;
 const yearOf = it => { const m = String(it.year || '').match(/(1[89]|20)\d\d/); return m ? m[0] : ''; };
+var hiddenKeys = new Set(store.get('booth.hidden', []));
 const libFiltered = () => {
   const toks = $('#libFilter').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   let list = toks.length ? lib.filter(x => {
     const h = [x.path, x.artist, x.albumArtist, x.album, x.genre, x.title, x.grouping, x.key, x.year, x.bpm ? Math.round(x.bpm) + ' bpm' : ''].join(' ').toLowerCase();
     return toks.every(t => h.includes(t));
   }) : lib;
+  if (hiddenKeys.size && lib.length) list = list.filter(x => !hiddenKeys.has(trackKey(x)));
   const g = $('#libGrouping').value;
   if (g) list = list.filter(x => g === '__none__' ? !x.grouping : x.grouping === g);
   const y = $('#libYear').value;
@@ -2211,7 +2356,7 @@ async function restoreLibrary() {
     return { id, ghost: true, file: { size: e.s, lastModified: e.m, name: base }, path: e.p, name: base.replace(/\.[^.]+$/, ''), folder: parts.slice(0, -1).join('/') };
   });
   let hits = []; try { hits = await idb.getMany(items.map(tagKey)); } catch (e) {}
-  items.forEach((it, i) => { const v = hits[i]; if (v && v.t) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; it.bpm = v.bpm; it.introAt = v.introAt; } } else { applyTags(it, {}); } lib.push(it); libById[it.id] = it; });
+  items.forEach((it, i) => { const v = hits[i]; if (v && v.t) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; it.bpm = v.bpm; it.introAt = v.introAt; } if (v.lufs !== undefined) { it.lufs = v.lufs; it.pk = v.pk; } if (v.kd && !it.key) { it.key = v.kd; it.keyDet = true; } } else { applyTags(it, {}); } lib.push(it); libById[it.id] = it; });
   lib.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
   $('#libStatus').textContent = lib.length + ' tracks loaded from your saved library. They play once your folder is reconnected.';
   renderLib();
@@ -2219,7 +2364,7 @@ async function restoreLibrary() {
 const tagKey = it => it.path + '|' + it.file.size + '|' + (it.file.lastModified || 0);
 const cacheBuf = []; let cacheTimer = 0;
 function cachePut(it) {
-  cacheBuf.push([tagKey(it), { t: it._t || {}, an: !!it.an, bpm: it.an ? it.bpm : undefined, introAt: it.introAt, len: it.dur }]);
+  cacheBuf.push([tagKey(it), { t: it._t || {}, an: !!it.an, bpm: it.an ? it.bpm : undefined, introAt: it.introAt, len: it.dur, lufs: it.lufs, pk: it.pk, kd: it.keyDet ? it.key : undefined }]);
   if (cacheBuf.length >= 500) flushCache(); else { clearTimeout(cacheTimer); cacheTimer = setTimeout(flushCache, 800); }
 }
 function flushCache() { clearTimeout(cacheTimer); if (!cacheBuf.length) return; const batch = cacheBuf.splice(0); idb.putMany(batch).catch(() => {}); }
@@ -2234,7 +2379,7 @@ async function loadCachedTags(items) {
   const rest = [];
   items.forEach((it, i) => {
     const v = hits[i];
-    if (v && v.t) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; it.bpm = v.bpm; it.introAt = v.introAt; } }
+    if (v && v.t) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; it.bpm = v.bpm; it.introAt = v.introAt; } if (v.lufs !== undefined) { it.lufs = v.lufs; it.pk = v.pk; } if (v.kd && !it.key) { it.key = v.kd; it.keyDet = true; } }
     else rest.push(it);
   });
   return rest;
@@ -2395,7 +2540,7 @@ function rowFor(it) {
   pv.title = 'Preview in your headphones. Never plays through the main output.'; pvMark(pv, it);
   pv.onclick = () => PV.play(it); if (it.ghost) pv.disabled = true;
   const acts = document.createElement('div'); acts.className = 'acts'; acts.append(pv, a, b);
-  row.append(t, cell('c-art', it.artist || it.albumArtist || '', it.artist || ''), len, cell('num c-bpm', it.bpm ? String(Math.round(it.bpm)) : ''), cell('c-key', it.key || ''), cell('c-grp', it.grouping || '', it.grouping || ''), cell('num c-yr', yearOf(it)), cell('num c-pl', playsOf(it) ? String(playsOf(it)) : ''), acts);
+  row.append(t, cell('c-art', it.artist || it.albumArtist || '', it.artist || ''), len, cell('num c-bpm', it.bpm ? String(Math.round(it.bpm)) : ''), cell('c-key' + (it.keyDet ? ' det' : ''), it.key || '', it.keyDet ? 'Detected from the audio, so it can be wrong. A key tag in the file overrides it.' : ''), cell('c-grp', it.grouping || '', it.grouping || ''), cell('num c-yr', yearOf(it)), cell('num c-pl', playsOf(it) ? String(playsOf(it)) : ''), acts);
   return row;
 }
 function groupKey(it) {
@@ -2440,7 +2585,7 @@ function renderLib() {
   if (sideList && sideList.length) renderSide();
   const el = $('#libList'); libAnchor = null;
   refreshGroupingFilter(); refreshYearFilter(); reqSoon();
-  remotePushLib(); updateSelUi(); durSoon();
+  remotePushLib(); updateSelUi(); durSoon(); bgSoon();
   if (!lib.length) { el.innerHTML = '<div class="empty">Open a folder of music or add files. Tracks stay on this device and play offline.</div>'; return; }
   const list = sortItems(libFiltered());
   if (!list.length) { el.innerHTML = '<div class="empty">No tracks match that search.</div>'; return; }
@@ -2505,6 +2650,9 @@ async function analyzeAll() {
   renderLib();
 }
 $('#libAnalyze').addEventListener('click', analyzeAll);
+$('#autoGain').checked = autoGain; $('#autoAn').checked = autoAn;
+$('#autoGain').addEventListener('change', e => { autoGain = e.target.checked; store.set('booth.autogain', autoGain); ['A', 'B'].forEach(k => { const d = decks[k]; if (d.local && d.lp.current()) applyTrim(d, d.lp.current()); else AE.setTrim(d, 0); }); toast(autoGain ? 'Volume matching on.' : 'Volume matching off.'); });
+$('#autoAn').addEventListener('change', e => { autoAn = e.target.checked; store.set('booth.autoan', autoAn); if (autoAn) bgSoon(500); else bgStat(''); });
 if (!$('#libGroup').querySelector('option[value="' + libGroup + '"]')) libGroup = 'none';
 $('#libGroup').value = libGroup;
 $('#libGroup').addEventListener('change', e => {
@@ -2644,8 +2792,8 @@ function qrMatrix(text) {
   for (let i = 0; i <= 5; i++) best[i][8] = mod[i][8]; for (let i = 0; i < size; i++) for (let xx = 0; xx < size; xx++) if (fn[i][xx]) best[i][xx] = mod[i][xx];
   return best;
 }
-function drawQr(text) {
-  const cv = $('#remoteQr'); if (!cv) return;
+function drawQr(text, id) {
+  const cv = $('#' + (id || 'remoteQr')); if (!cv) return;
   const m = text ? qrMatrix(text) : null;
   if (!m) { cv.hidden = true; return; }
   const sc = 5, q = 4, n = m.length + q * 2; cv.width = cv.height = n * sc; cv.hidden = false; cv.style.cssText = 'width:' + (n * sc) + 'px;max-width:100%;background:#fff;border-radius:6px;image-rendering:pixelated';
@@ -2664,14 +2812,18 @@ function remotePushLib(now) {
   }, now ? 0 : 1000);
 }
 async function remoteApply() {
-  const pin = $('#remotePin').value.replace(/\D/g, ''), en = $('#remoteOn').checked;
-  store.set('booth.remotePin', pin); store.set('booth.remoteOn', en);
+  const pin = $('#remotePin').value.replace(/\D/g, ''), en = $('#remoteOn').checked, gu = $('#guestOn').checked;
+  store.set('booth.remotePin', pin); store.set('booth.remoteOn', en); store.set('booth.guestOn', gu);
   try {
-    const r = await fetch('/host/config', { method: 'POST', body: JSON.stringify({ enabled: en, pin }) }), j = await r.json();
+    const r = await fetch('/host/config', { method: 'POST', body: JSON.stringify({ enabled: en, pin, guest: gu }) }), j = await r.json();
     remote.on = !!j.enabled; remote.last = '';
     $('#remoteUrl').textContent = j.enabled ? (j.urls.length ? j.urls.join('   ') : 'Enabled, but no network address was found.') : (en ? 'Choose a PIN with at least 4 digits.' : 'Off');
     if (j.enabled) remotePushLib(true);
     drawQr(j.enabled && j.urls.length ? j.urls[0].replace(/\/?$/, '/') + '#pin=' + pin : '');
+    const gl = j.guest && j.urls.length ? j.urls.map(u => u.replace(/\/?$/, '/request')) : [];
+    $('#guestUrl').hidden = !gl.length; $('#guestUrl').textContent = gl.length ? 'Guest page: ' + gl.join('   ') : '';
+    drawQr(gl.length ? gl[0] : '', 'guestQr');
+    if (gu && !j.enabled) $('#guestUrl').hidden = false, $('#guestUrl').textContent = 'Guest requests need the phone remote switched on with a PIN of at least 4 digits. Guests never see the PIN or the controls.';
   } catch (e) {}
 }
 async function remoteInit() {
@@ -2679,16 +2831,22 @@ async function remoteInit() {
   let inApp = false;
   try { const r = await fetch('/host/ping'); inApp = r.ok && !!(await r.json()).host; } catch (e) {}
   if (!inApp) {
-    $('#remoteOn').disabled = true; $('#remotePin').disabled = true;
+    $('#remoteOn').disabled = true; $('#remotePin').disabled = true; $('#guestOn').disabled = true;
     $('#remoteUrl').textContent = 'Not available here. The phone remote only works in the Booth Windows app, because a web page cannot accept connections from a phone.';
     $('#remotePhones').hidden = true; return;
   }
   let pin = store.get('booth.remotePin', '');
   if (!pin) { pin = String(Math.floor(1000 + Math.random() * 9000)); store.set('booth.remotePin', pin); }
   $('#remotePin').value = pin; $('#remoteOn').checked = store.get('booth.remoteOn', false);
-  $('#remoteOn').addEventListener('change', remoteApply); $('#remotePin').addEventListener('change', remoteApply);
+  $('#guestOn').checked = store.get('booth.guestOn', false);
+  $('#remoteOn').addEventListener('change', remoteApply); $('#remotePin').addEventListener('change', remoteApply); $('#guestOn').addEventListener('change', remoteApply);
   const es = new EventSource('/host/commands');
   es.addEventListener('cmd', e => { try { remoteExec(JSON.parse(e.data)); } catch (err) {} });
+  es.addEventListener('guest', e => {
+    try { const g = JSON.parse(e.data); const text = String(g.song || '').slice(0, 140); if (!text) return;
+      if (reqAdd(text, g.from ? String(g.from).slice(0, 30) : 'Guest')) { toast('New request: ' + text); if ($('#shell').classList.contains('noreq')) reqShow(true); }
+    } catch (err) {}
+  });
   es.addEventListener('status', e => { const s = JSON.parse(e.data); $('#remotePhones').textContent = s.phones ? s.phones + (s.phones > 1 ? ' phones' : ' phone') + ' connected' : 'No phone connected'; });
   setInterval(remotePush, 250);
   remoteApply();
@@ -3261,6 +3419,85 @@ renderReq();
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
   addEventListener('blur', hide); addEventListener('scroll', hide, true);
 })();
+
+/* ---------- settings and tools: one tab at a time ---------- */
+{
+  const tabs = $('#toolTabs'), panes = [...document.querySelectorAll('#tools>.tabpane')];
+  const show = name => {
+    panes.forEach(p => p.classList.toggle('off', p.dataset.tab !== name));
+    tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    store.set('booth.tab', name);
+  };
+  panes.forEach(p => {
+    const b = document.createElement('button'); b.type = 'button'; b.role = 'tab'; b.dataset.tab = p.dataset.tab; b.textContent = p.dataset.tab;
+    b.onclick = () => show(p.dataset.tab); tabs.append(b);
+  });
+  const want = store.get('booth.tab', 'Set list');
+  show(panes.some(p => p.dataset.tab === want) ? want : panes[0].dataset.tab);
+  window.showToolTab = show;
+}
+
+/* ---------- duplicate finder ---------- */
+{
+  const norm = t => (t || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\b(feat|ft)\b\.?.*$/, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+  const ext = it => (it.path.split('.').pop() || '').toLowerCase();
+  const rank = it => ({ flac: 5, wav: 4, aiff: 4, m4a: 3, aac: 2, ogg: 2, opus: 2, mp3: 1 }[ext(it)] || 0);
+  const mb = it => (it.file.size / 1048576).toFixed(1) + ' MB';
+  const dups = [];
+  function findDups() {
+    const by = new Map();
+    lib.forEach(it => {
+      if (it.ghost || !it.file || hiddenKeys.has(trackKey(it))) return;
+      const t = norm(it.title || it.name.replace(/\.[^.]+$/, '')), a = norm(it.artist || it.albumArtist);
+      if (!t) return;
+      const k = t + '|' + a; (by.get(k) || by.set(k, []).get(k)).push(it);
+    });
+    dups.length = 0;
+    by.forEach(list => {
+      if (list.length < 2) return;
+      const clusters = [];
+      list.forEach(it => {
+        const c = clusters.find(c => c.every(o => !(it.dur && o.dur) || Math.abs(it.dur - o.dur) <= 3));
+        c ? c.push(it) : clusters.push([it]);
+      });
+      clusters.filter(c => c.length > 1).forEach(c => dups.push(c.sort((x, y) => rank(y) - rank(x) || y.file.size - x.file.size)));
+    });
+    dups.sort((a, b) => titleOf(a[0]).localeCompare(titleOf(b[0])));
+  }
+  function drawDups() {
+    const box = $('#dupList'); box.replaceChildren();
+    const n = dups.reduce((p, g) => p + g.length - 1, 0);
+    $('#dupTitle').textContent = dups.length ? dups.length + ' songs stored more than once (' + n + ' extra copies)' : 'No duplicates found';
+    $('#dupHide').disabled = !dups.length; $('#dupRestore').textContent = 'Show hidden again' + (hiddenKeys.size ? ' (' + hiddenKeys.size + ')' : ''); $('#dupRestore').disabled = !hiddenKeys.size;
+    dups.slice(0, 300).forEach(g => {
+      const d = document.createElement('div'); d.className = 'dg';
+      const h = document.createElement('h4'); h.textContent = titleOf(g[0]) + (g[0].artist ? ' by ' + g[0].artist : ''); d.append(h);
+      g.forEach((it, i) => {
+        const l = document.createElement('label'); if (!i) l.className = 'keep';
+        const c = document.createElement('input'); c.type = 'checkbox'; c.checked = i > 0; c.dataset.k = trackKey(it); c.setAttribute('aria-label', 'Hide this copy: ' + it.path);
+        const p = document.createElement('span'); p.textContent = (i ? '' : 'Keep: ') + it.path; p.title = it.path;
+        const m = document.createElement('span'); m.textContent = ext(it).toUpperCase() + ' · ' + mb(it) + (it.dur ? ' · ' + fmtLen(it.dur) : '');
+        l.append(c, p, m); d.append(l);
+      });
+      box.append(d);
+    });
+    if (dups.length > 300) { const m = document.createElement('div'); m.className = 'status mono'; m.textContent = 'Showing the first 300 songs.'; box.append(m); }
+  }
+  $('#dupFind').addEventListener('click', () => {
+    const missing = lib.filter(x => !x.ghost && x.dur === undefined).length;
+    findDups(); drawDups(); $('#dupPanel').hidden = false;
+    $('#dupNote').textContent = 'Booth never deletes files. Hiding a copy only removes it from this library list. Matches use title, artist and length' + (missing ? ' (' + missing + ' tracks still have no length yet, so they match on title and artist only)' : '') + '. The best copy (lossless, then largest) is kept by default.';
+    $('#dupPanel').scrollIntoView({ block: 'nearest' });
+  });
+  $('#dupClose').addEventListener('click', () => { $('#dupPanel').hidden = true; });
+  $('#dupHide').addEventListener('click', () => {
+    const ticked = [...$('#dupList').querySelectorAll('input:checked')].map(c => c.dataset.k);
+    if (!ticked.length) return toast('Nothing ticked.');
+    ticked.forEach(k => hiddenKeys.add(k)); store.set('booth.hidden', [...hiddenKeys]);
+    toast(ticked.length + ' copies hidden.'); findDups(); drawDups(); renderLib();
+  });
+  $('#dupRestore').addEventListener('click', () => { hiddenKeys.clear(); store.set('booth.hidden', []); findDups(); drawDups(); renderLib(); toast('All hidden tracks are back.'); });
+}
 
 /* ---------- side list: songs lined up to play next ---------- */
 var sideList = store.get('booth.sidelist', []);

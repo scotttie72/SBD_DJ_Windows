@@ -30,6 +30,7 @@
       "sw.js",
       "manifest.webmanifest",
       "remote.html",
+      "guest.html",
       "icon-192.png",
       "icon-512.png",
       "maskable-512.png",
@@ -49,6 +50,12 @@
         },
         {
           "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
           "arch": [
             "x64"
           ]

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07080a">
+<title>Request a song</title>
+<style>
+:root{--bg:#07080a;--panel:#121317;--panel-2:#191b21;--line:#262932;--fg:#dde2ea;--dim:#8a93a3;--ui:#2d9bff;--ok:#4ade80;--bad:#f87171;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--fg);font:500 16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+main{max-width:420px;margin:6vh auto 0;display:grid;gap:14px}
+h1{margin:0;font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:var(--ui)}
+h2{margin:0;font-size:26px;line-height:1.15;text-wrap:balance}
+p{margin:0;color:var(--dim)}
+form{display:grid;gap:12px;background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--ui);border-radius:8px;padding:16px}
+label{display:grid;gap:6px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:14px;min-height:52px;width:100%;text-transform:none;letter-spacing:0}
+input:focus-visible,button:focus-visible{outline:2px solid var(--ui);outline-offset:2px}
+button{font:inherit;font-weight:700;letter-spacing:.1em;text-transform:uppercase;min-height:54px;border-radius:6px;border:1px solid #3b82c4;background:linear-gradient(#2d9bff,#1f78cc);color:#04121f;cursor:pointer}
+button:disabled{opacity:.5}
+.msg{min-height:1.4em;font-size:15px}
+.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Booth</h1>
+  <h2 id="head">Request a song</h2>
+  <p id="sub">Type the song and the artist. The DJ will see it right away.</p>
+  <form id="f" autocomplete="off">
+    <label>Song and artist<input id="song" name="song" maxlength="120" required placeholder="For example: Dancing Queen - ABBA"></label>
+    <label>Your name (optional)<input id="from" name="from" maxlength="30" placeholder="So the DJ can shout you out"></label>
+    <button id="send" type="submit">Send request</button>
+    <div class="msg" id="msg" role="status" aria-live="polite"></div>
+  </form>
+  <p id="closed" hidden>Requests are closed right now.</p>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+(async () => {
+  try { const r = await fetch('/guest/status'); const j = await r.json(); if (!j.open) { $('#f').hidden = true; $('#closed').hidden = false; } } catch (e) {}
+})();
+$('#f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const b = $('#send'), m = $('#msg'); b.disabled = true; m.className = 'msg'; m.textContent = 'Sending…';
+  try {
+    const r = await fetch('/guest/request', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ song: $('#song').value, from: $('#from').value }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { m.className = 'msg ok'; m.textContent = 'Sent! Thanks. You can send another in a few seconds.'; $('#song').value = ''; }
+    else { m.className = 'msg bad'; m.textContent = j.error || 'Could not send. Try again.'; }
+  } catch (err) { m.className = 'msg bad'; m.textContent = 'Could not reach the DJ. Check your Wi-Fi.'; }
+  setTimeout(() => { b.disabled = false; }, 3000);
+});
+</script>
+</body>
+</html>
