@@ -1078,6 +1078,15 @@ setInterval(() => {
     /* Audible = deck level (crossfader x channel fader). Master is ignored because controllers often park it low.
        A track that has been playing for 30 s at any audible level is logged too. */
     const lvl = gains()[id] * d.chan;
+    /* Tell the person why a playing deck is silent (a controller's faders or crossfader are often parked) */
+    const total = lvl * mix.master;
+    if (st === 1 && total < 0.02) {
+      if (!d.silentWarned && (d.silentMs = (d.silentMs || 0) + 50) >= 1500) {
+        d.silentWarned = true;
+        const g = gains()[id];
+        toast('Deck ' + id + ' is playing but silent: ' + (g < 0.02 ? 'the crossfader is all the way to the other deck.' : d.chan < 0.02 ? 'its channel fader is at zero.' : 'the master volume is at zero.') + ' Move that control on your controller or on screen.');
+      }
+    } else { d.silentMs = 0; if (total >= 0.05 || st !== 1) d.silentWarned = false; }
     if (st === 1 && d.titleShown && d.loggedTitle !== d.titleShown && (lvl > 0.1 || (lvl > 0.02 && d.playMs >= 30000))) { d.loggedTitle = d.titleShown; d.playMs = 0; logSet(d); }
     if (!d.dragging && dur) d.r('seek').value = Math.round(t / dur * 1000);
     d.r('play').textContent = st === 1 ? 'Pause' : 'Play';
