@@ -1074,7 +1074,11 @@ setInterval(() => {
     if (d.loop.on && d.loop.b != null && t >= d.loop.b) { p.seekTo(d.loop.a, true); t = d.loop.a; }
     d.r('time').textContent = fmt(t) + ' / ' + fmt(dur);
     if (d.local) drawLocal(d, t, dur);
-    if (st === 1 && d.titleShown && d.loggedTitle !== d.titleShown && gains()[id] * d.chan * mix.master > 0.3) { d.loggedTitle = d.titleShown; logSet(d); }
+    if (st === 1) { d.playMs = (d.playMs || 0) + 50; } else d.playMs = 0;
+    /* Audible = deck level (crossfader x channel fader). Master is ignored because controllers often park it low.
+       A track that has been playing for 30 s at any audible level is logged too. */
+    const lvl = gains()[id] * d.chan;
+    if (st === 1 && d.titleShown && d.loggedTitle !== d.titleShown && (lvl > 0.1 || (lvl > 0.02 && d.playMs >= 30000))) { d.loggedTitle = d.titleShown; d.playMs = 0; logSet(d); }
     if (!d.dragging && dur) d.r('seek').value = Math.round(t / dur * 1000);
     d.r('play').textContent = st === 1 ? 'Pause' : 'Play';
     d.r('play').classList.toggle('on', st === 1);
@@ -3074,6 +3078,67 @@ function reqShow(on) { $('#shell').classList.toggle('noreq', !on); $('#reqToggle
 $('#reqToggle').addEventListener('click', () => reqShow($('#shell').classList.contains('noreq')));
 reqShow(store.get('booth.reqshow', true));
 renderReq();
+
+/* Right click (mouse) or long press (touch) on any text box opens Cut / Copy / Paste / Select all */
+(() => {
+  const css = document.createElement('style');
+  css.textContent = '#ctxMenu{position:fixed;z-index:9999;min-width:140px;background:#15171d;border:1px solid #3a3e4a;border-radius:8px;padding:4px;box-shadow:0 8px 28px rgba(0,0,0,.6);display:none}#ctxMenu.on{display:block}#ctxMenu button{display:block;width:100%;text-align:left;background:none;border:0;color:#e8eaf0;font:inherit;padding:11px 14px;border-radius:5px;cursor:pointer}#ctxMenu button:hover,#ctxMenu button:focus-visible{background:#2a2e3a}#ctxMenu button:disabled{opacity:.4;cursor:default}';
+  document.head.appendChild(css);
+  const m = document.createElement('div'); m.id = 'ctxMenu'; m.setAttribute('role', 'menu');
+  m.innerHTML = '<button data-c="cut" role="menuitem">Cut</button><button data-c="copy" role="menuitem">Copy</button><button data-c="paste" role="menuitem">Paste</button><button data-c="all" role="menuitem">Select all</button>';
+  document.body.appendChild(m);
+  let tgt = null;
+  const isText = el => el && ((el.tagName === 'TEXTAREA') || (el.tagName === 'INPUT' && /^(text|search|url|tel|email|password|number)?$/.test(el.type))) && !el.readOnly && !el.disabled;
+  const hide = () => { m.classList.remove('on'); };
+  const show = (el, x, y) => {
+    tgt = el; el.focus();
+    const sel = el.selectionStart !== el.selectionEnd;
+    m.querySelector('[data-c=cut]').disabled = !sel; m.querySelector('[data-c=copy]').disabled = !sel;
+    m.classList.add('on');
+    const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) + 'px';
+    m.style.top = Math.max(4, Math.min(y, innerHeight - h - 4)) + 'px';
+  };
+  const copySel = async () => {
+    const t = tgt.value.slice(tgt.selectionStart, tgt.selectionEnd);
+    try { await navigator.clipboard.writeText(t); } catch (e) { try { document.execCommand('copy'); } catch (e2) {} }
+    return t;
+  };
+  const put = text => {
+    tgt.focus(); tgt.setRangeText(text, tgt.selectionStart, tgt.selectionEnd, 'end');
+    tgt.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  m.addEventListener('mousedown', e => e.preventDefault());
+  m.addEventListener('click', async e => {
+    const c = e.target.dataset && e.target.dataset.c; if (!c || !tgt) return;
+    const el = tgt; hide();
+    if (c === 'all') { el.focus(); el.select(); return; }
+    if (c === 'copy') { await copySel(); return; }
+    if (c === 'cut') { await copySel(); put(''); return; }
+    if (c === 'paste') {
+      try { const t = await navigator.clipboard.readText(); if (t) put(t); else toast('The clipboard is empty.'); }
+      catch (err) { el.focus(); let ok = false; try { ok = document.execCommand('paste'); } catch (e2) {} if (!ok) toast('Could not read the clipboard. Allow clipboard access, or use Ctrl+V.'); }
+    }
+  });
+  document.addEventListener('contextmenu', e => {
+    const el = e.target.closest && e.target.closest('input,textarea');
+    if (!isText(el)) return hide();
+    e.preventDefault(); show(el, e.clientX, e.clientY);
+  });
+  let hold = 0, hx = 0, hy = 0, held = false;
+  document.addEventListener('pointerdown', e => {
+    if (!m.contains(e.target)) hide();
+    clearTimeout(hold); held = false;
+    if (e.pointerType !== 'touch') return;
+    const el = e.target.closest && e.target.closest('input,textarea'); if (!isText(el)) return;
+    hx = e.clientX; hy = e.clientY;
+    hold = setTimeout(() => { held = true; show(el, hx, hy + 8); }, 550);
+  });
+  document.addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX - hx, e.clientY - hy) > 10) { clearTimeout(hold); hold = 0; } });
+  ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => { clearTimeout(hold); hold = 0; }));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+  addEventListener('blur', hide); addEventListener('scroll', hide, true);
+})();
 
 let setLog = store.get('booth.setlog', []);
 function logSet(d) {
