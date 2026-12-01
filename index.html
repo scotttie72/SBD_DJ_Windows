@@ -55,6 +55,11 @@ input[type=text],input[type=number],input[type=password],select{background:var(-
 .rqt{font-weight:600;overflow-wrap:anywhere}.rqw{color:var(--dim);font-size:12px}
 .rqm{font-size:12px;color:var(--dim);overflow-wrap:anywhere}.rqm.hit{color:var(--fg)}
 .rqb{display:flex;flex-wrap:wrap;gap:4px}.rqb button{padding:4px 8px;font-size:11px}
+.subp{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;display:grid;gap:10px;min-width:0}
+.subp h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.subp h2 span{font-size:12px;color:var(--dim);font-weight:500;letter-spacing:0;text-transform:none}
+.subp .add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}.subp .add input{min-width:0;width:100%}
+.subp .list{max-height:240px;overflow:auto}
+.autodj .checks{gap:6px 14px}
 @media (max-width:1100px){.shell{grid-template-columns:minmax(0,1fr)}.req{position:static;max-height:none}}
 .console{display:grid;grid-template-columns:minmax(0,1fr) 230px minmax(0,1fr);gap:16px;align-items:start}
 @media (max-width:980px){.console{grid-template-columns:minmax(0,1fr)}}
@@ -257,7 +262,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
   <div class="top">
     <h1>Booth</h1>
     <p>Two decks and a crossfader for YouTube and YouTube Music tracks.</p>
-    <button id="reqToggle" aria-pressed="true" style="margin-left:auto">Requests</button>
+    <button id="reqToggle" aria-pressed="true" style="margin-left:auto" title="Show or hide the side panel: requests, side list and Auto DJ">Side panel</button>
   </div>
   <div class="banner" id="fileBanner" hidden>
     You opened this as a local file. YouTube refuses to play embeds from <code>file://</code>. In this folder run <code>python3 -m http.server 8000</code>, then open <code>http://localhost:8000/booth.html</code>.
@@ -295,28 +300,6 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
     </section>
     <div id="slotB"></div>
   </div>
-
-  <section class="crate autodj" aria-label="Auto DJ">
-    <h2>Auto DJ</h2>
-    <div class="add">
-      <input type="text" id="adjInput" placeholder="Paste a playlist link (YouTube or YouTube Music)" aria-label="Playlist link">
-      <button id="adjLoad">Load</button>
-    </div>
-    <div class="checks">
-      <label><input type="checkbox" id="adjShuffle"> Shuffle on load</label>
-      <label><input type="checkbox" id="adjRepeat"> Repeat playlist</label>
-      <label title="Local files with a key tag and a detected BPM: pick the next track that fits the key and tempo"><input type="checkbox" id="adjSmart"> Smart order (key and tempo)</label>
-      <label title="Start the mix on a 16-beat phrase boundary of the playing track"><input type="checkbox" id="adjPhrase" checked> Mix on the phrase</label>
-      <label title="Start the next local track where the music starts"><input type="checkbox" id="adjIntro" checked> Skip silent intros</label>
-    </div>
-    <div class="row">
-      <button id="adjToggle">Start auto DJ</button>
-      <button id="adjSkip">Skip to next</button>
-      <button id="adjClear" title="Stop Auto DJ, empty the queue, pause both decks and reset the crossfader.">Clear Auto DJ</button>
-    </div>
-    <div class="status mono" id="adjStatus">Idle. The fade length comes from the mixer.</div>
-    <div class="list" id="adjQueue"></div>
-  </section>
 
   <section class="crate pro" id="proPanel" aria-label="Headphones, meter and recording">
     <h2>Output, headphones and recording</h2>
@@ -428,6 +411,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
       <button id="libFiles">Add files</button>
       <button id="m3uBtn" title="Import an .m3u or .m3u8 playlist as a crate. Open your music folder first so Booth can find the files.">Import M3U</button>
       <input type="file" id="m3uFile" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain" hidden>
+      <button id="libSide" title="Add the ticked tracks to the side list">Add to side list</button>
       <button id="libAuto" title="Load the ticked tracks, or everything shown if none are ticked, into the Auto DJ queue. It starts when you press Start auto DJ.">Load into Auto DJ</button>
       <button id="libRefresh" title="Rescan your remembered folders for new, changed or removed music and updated tags">Refresh</button>
       <label class="chk" title="Rescan quietly when you come back to Booth (at most every two minutes)"><input type="checkbox" id="libAutoRefresh"> Auto-refresh</label>
@@ -545,6 +529,33 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
     <textarea id="nsrPaste" rows="4" placeholder="Paste requests here, one per line (song and artist)" aria-label="Paste song requests"></textarea>
     <div class="row"><button id="nsrAdd">Add pasted requests</button></div>
   </div>
+  <section class="subp slist" id="slist" aria-label="Side list">
+    <h2>Side list <span id="slCount"></span></h2>
+    <div class="rqw">Songs lined up to play next. Add them from the library (tick tracks, then Add to side list) or from a request.</div>
+    <div class="rqlist" id="slItems"></div>
+    <div class="row"><button id="slToAuto" title="Put the whole side list into the Auto DJ queue. It starts when you press Start auto DJ.">Load into Auto DJ</button><button id="slClear">Clear list</button></div>
+  </section>
+  <section class="subp autodj" aria-label="Auto DJ">
+    <h2>Auto DJ</h2>
+    <div class="add">
+      <input type="text" id="adjInput" placeholder="Paste a playlist link (YouTube or YouTube Music)" aria-label="Playlist link">
+      <button id="adjLoad">Load</button>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="adjShuffle"> Shuffle on load</label>
+      <label><input type="checkbox" id="adjRepeat"> Repeat playlist</label>
+      <label title="Local files with a key tag and a detected BPM: pick the next track that fits the key and tempo"><input type="checkbox" id="adjSmart"> Smart order (key and tempo)</label>
+      <label title="Start the mix on a 16-beat phrase boundary of the playing track"><input type="checkbox" id="adjPhrase" checked> Mix on the phrase</label>
+      <label title="Start the next local track where the music starts"><input type="checkbox" id="adjIntro" checked> Skip silent intros</label>
+    </div>
+    <div class="row">
+      <button id="adjToggle">Start auto DJ</button>
+      <button id="adjSkip">Skip to next</button>
+      <button id="adjClear" title="Stop Auto DJ, empty the queue, pause both decks and reset the crossfader.">Clear Auto DJ</button>
+    </div>
+    <div class="status mono" id="adjStatus">Idle. The fade length comes from the mixer.</div>
+    <div class="list" id="adjQueue"></div>
+  </section>
 </aside>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -2326,6 +2337,7 @@ function lazyRows(box, items, size = 150) {
   if (n < items.length) io.observe(sent);
 }
 function renderLib() {
+  if (sideList && sideList.length) renderSide();
   const el = $('#libList'); libAnchor = null;
   refreshGroupingFilter(); refreshYearFilter(); reqSoon();
   remotePushLib(); updateSelUi();
@@ -2998,7 +3010,7 @@ function renderReq() {
   reqFillGrp($('#reqGrp'), $('#reqGrp').value);
   const waiting = reqs.filter(r => !r.done).length;
   $('#reqCount').textContent = waiting + ' waiting';
-  $('#reqToggle').textContent = 'Requests' + (waiting ? ' (' + waiting + ')' : '');
+  $('#reqToggle').textContent = 'Side panel' + (waiting ? ' (' + waiting + ')' : '');
   if (!reqs.length) { box.innerHTML = '<div class="empty">No requests yet. Type what someone asked for and press Enter.</div>'; return; }
   const frag = document.createDocumentFragment();
   const btn = (t, title, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.title = title; b.setAttribute('aria-label', title); if (dis) b.disabled = true; b.onclick = fn; return b; };
@@ -3027,7 +3039,7 @@ function renderReq() {
     const bar = document.createElement('div'); bar.className = 'rqb';
     if (it) {
       { const pb = btn('▶', 'Preview in your headphones', () => PV.play(it), it.ghost); pb.className = 'pv'; pb.dataset.id = it.id; pvMark(pb, it); bar.append(pb); }
-      bar.append(btn('A', 'Load on deck A', () => loadRef(decks.A, { id: it.id }), it.ghost), btn('B', 'Load on deck B', () => loadRef(decks.B, { id: it.id }), it.ghost), btn('Queue', 'Add to the Auto DJ queue', () => appendQueue([it.id]), it.ghost));
+      bar.append(btn('A', 'Load on deck A', () => loadRef(decks.A, { id: it.id }), it.ghost), btn('B', 'Load on deck B', () => loadRef(decks.B, { id: it.id }), it.ghost), btn('Queue', 'Add to the Auto DJ queue', () => appendQueue([it.id]), it.ghost), btn('Side', 'Add to the side list', () => slAdd([it]), it.ghost));
     } else if (m.length <= 1) bar.append(btn('Find', 'Search the library for this', () => { const f = $('#libFilter'); f.value = r.text || r.grouping; renderLib(); f.scrollIntoView({ block: 'center' }); }));
     bar.append(btn(r.done ? 'Undo' : '✓ Played', r.done ? 'Mark as not played' : 'Mark as played', () => { r.done = !r.done; reqSave(); renderReq(); }),
       btn('↑', 'Move up', () => { if (i) { [reqs[i - 1], reqs[i]] = [reqs[i], reqs[i - 1]]; reqSave(); renderReq(); } }, i === 0),
@@ -3148,6 +3160,63 @@ renderReq();
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
   addEventListener('blur', hide); addEventListener('scroll', hide, true);
 })();
+
+/* ---------- side list: songs lined up to play next ---------- */
+var sideList = store.get('booth.sidelist', []);
+const slSave = () => store.set('booth.sidelist', sideList);
+function slAdd(items) {
+  let n = 0;
+  items.forEach(it => { const k = trackKey(it); if (!sideList.some(x => x.k === k)) { sideList.push({ k, t: labelOf(it) }); n++; } });
+  slSave(); renderSide();
+  toast(n ? n + ' added to the side list.' : 'Already on the side list.');
+  if (n && $('#shell').classList.contains('noreq')) reqShow(true);
+}
+let slPend = 0;
+function renderSide() {
+  if (slPend) return; slPend = requestAnimationFrame(() => { slPend = 0; slDraw(); });
+}
+function slDraw() {
+  const box = $('#slItems'); if (!box) return;
+  $('#slCount').textContent = sideList.length ? sideList.length + ' song' + (sideList.length > 1 ? 's' : '') : '';
+  if (!sideList.length) { box.innerHTML = '<div class="empty">Empty. Tick tracks in the library and press Add to side list.</div>'; return; }
+  const byKey = {}; lib.forEach(x => { byKey[trackKey(x)] = x; });
+  const frag = document.createDocumentFragment();
+  const btn = (t, title, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.title = title; b.setAttribute('aria-label', title); if (dis) b.disabled = true; b.onclick = fn; return b; };
+  sideList.forEach((e, i) => {
+    const it = byKey[e.k];
+    const card = document.createElement('div'); card.className = 'rq';
+    const t = document.createElement('div'); t.className = 'rqt'; t.textContent = it ? labelOf(it) : e.t; card.append(t);
+    if (!it) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'Not in the library right now. Reconnect or refresh your music folder.'; card.append(w); }
+    else if (it.ghost) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'Folder not reconnected'; card.append(w); }
+    const off = !it || it.ghost;
+    const bar = document.createElement('div'); bar.className = 'rqb';
+    { const pb = btn('▶', 'Preview in your headphones', () => PV.play(it), off); if (it) { pb.className = 'pv'; pb.dataset.id = it.id; pvMark(pb, it); } bar.append(pb); }
+    bar.append(btn('A', 'Load on deck A', () => loadRef(decks.A, { id: it.id }), off), btn('B', 'Load on deck B', () => loadRef(decks.B, { id: it.id }), off),
+      btn('Queue', 'Add to the Auto DJ queue', () => appendQueue([it.id]), off),
+      btn('↑', 'Move up', () => { [sideList[i - 1], sideList[i]] = [sideList[i], sideList[i - 1]]; slSave(); slDraw(); }, i === 0),
+      btn('↓', 'Move down', () => { [sideList[i + 1], sideList[i]] = [sideList[i], sideList[i + 1]]; slSave(); slDraw(); }, i === sideList.length - 1),
+      btn('×', 'Remove from the side list', () => { sideList.splice(i, 1); slSave(); slDraw(); }));
+    card.append(bar); frag.append(card);
+  });
+  box.replaceChildren(frag);
+}
+$('#libSide').addEventListener('click', () => {
+  const sel = lib.filter(x => libSel.has(x.id));
+  if (!sel.length) return toast('Tick the tracks you want first, then press Add to side list.');
+  slAdd(sel);
+});
+$('#slToAuto').addEventListener('click', () => {
+  const byKey = {}; lib.forEach(x => { byKey[trackKey(x)] = x; });
+  const ids = sideList.map(e => byKey[e.k]).filter(Boolean).map(x => x.id);
+  if (!ids.length) return toast('The side list has no playable songs yet.');
+  autoFrom(ids);
+});
+$('#slClear').addEventListener('click', e => {
+  const b = e.currentTarget;
+  if (!b.dataset.armed) { b.textContent = 'Sure?'; b.dataset.armed = setTimeout(() => { delete b.dataset.armed; b.textContent = 'Clear list'; }, 3000); return; }
+  clearTimeout(+b.dataset.armed); delete b.dataset.armed; b.textContent = 'Clear list'; sideList = []; slSave(); slDraw();
+});
+slDraw();
 
 let setLog = store.get('booth.setlog', []);
 function logSet(d) {
