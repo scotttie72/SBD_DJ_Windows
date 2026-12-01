@@ -330,7 +330,7 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
       </div>
       <label>Curve
         <select id="curve">
-          <option value="smooth">Smooth blend</option>
+          <option value="smooth">Smooth blend (middle keeps both decks full when playing by hand)</option>
           <option value="cut">Sharp cut</option>
         </select>
       </label>
@@ -1080,6 +1080,8 @@ function sync(d) {
 function gains() {
   const x = mix.xf;
   if (mix.curve === 'cut') return { A: Math.min(1, (1 - x) * 10), B: Math.min(1, x * 10) };
+  /* Playing by hand: the middle keeps both decks at full volume and only the far side fades out as you move away. Auto DJ blends with an equal-power curve. */
+  if (!auto.on) return { A: Math.min(1, 2 * (1 - x)), B: Math.min(1, 2 * x) };
   return { A: Math.cos(x * Math.PI / 2), B: Math.sin(x * Math.PI / 2) };
 }
 function applyVol() {
@@ -1299,14 +1301,14 @@ function startAuto() {
   if (!auto.queue.length) return toast('Load a playlist first.');
   if (!auto.queue[0].startsWith('local:') && !(decks.A.ytReady && decks.B.ytReady)) return toast('Players are still starting.');
   clearInterval(fadeTimer);
-  auto.on = true; auto.active = 'A'; auto.pos = 0; auto.fading = false; auto.played = new Set([0]); clearTimeout(auto.timer); auto.timer = 0;
+  auto.on = true; applyVol(); auto.active = 'A'; auto.pos = 0; auto.fading = false; auto.played = new Set([0]); clearTimeout(auto.timer); auto.timer = 0;
   setXf(0);
   cueRef(decks.A, { id: auto.queue[0] }, true);
   preload(); updateAutoUI(); renderQueue();
 }
 function clearAuto() {
   const n = auto.queue.length, was = auto.on;
-  auto.on = false; clearTimeout(auto.timer); auto.timer = 0; auto.fading = false; auto.preloaded = false;
+  auto.on = false; applyVol(); clearTimeout(auto.timer); auto.timer = 0; auto.fading = false; auto.preloaded = false;
   auto.queue = []; auto.pos = -1; auto.nextIdx = -1; auto.played = new Set();
   clearInterval(fadeTimer);
   for (const id of ['A', 'B']) { const d = decks[id]; try { if (d && d.ready) d.player.pauseVideo(); } catch (e) {} }
@@ -1317,7 +1319,7 @@ function clearAuto() {
 }
 function stopAuto(msg) {
   if (!auto.on) return;
-  auto.on = false; updateAutoUI(); renderQueue();
+  auto.on = false; applyVol(); updateAutoUI(); renderQueue();
   setStatus('Auto DJ stopped. Decks keep playing.');
   if (msg) toast(msg);
 }
