@@ -55,6 +55,23 @@ input[type=text],input[type=number],input[type=password],select{background:var(-
 .rqt{font-weight:600;overflow-wrap:anywhere}.rqw{color:var(--dim);font-size:12px}
 .rqm{font-size:12px;color:var(--dim);overflow-wrap:anywhere}.rqm.hit{color:var(--fg)}
 .rqb{display:flex;flex-wrap:wrap;gap:4px}.rqb button{padding:4px 8px;font-size:11px}
+.lcols,#libList .item,#libHead{--lcols:22px minmax(0,2.4fr) minmax(0,1.6fr) 54px 48px 40px minmax(0,1.1fr) 52px 52px 112px}
+#libList .item{display:grid;grid-template-columns:var(--lcols);gap:8px;align-items:center}
+#libList .item>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#libList .item .c{font-size:12px;color:var(--dim)}
+#libList .item .c.num{text-align:right;font-variant-numeric:tabular-nums}
+#libList .item .t{flex:none}
+#libList .item .acts{display:flex;gap:4px;overflow:visible}
+#libHead{display:grid;grid-template-columns:var(--lcols);gap:8px;align-items:center;padding:4px 8px;margin-bottom:4px;scrollbar-gutter:stable;overflow-y:hidden;border-bottom:1px solid var(--line)}
+#libHead .h{all:unset;display:block;cursor:pointer;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 0;min-width:0}
+#libHead .h.num{text-align:right}
+#libHead .h:hover,#libHead .h:focus-visible{color:var(--fg)}
+#libHead .h[aria-sort]:not([aria-sort=none]){color:var(--accent)}
+#libHead .h[aria-sort=ascending]::after{content:' \25B2';font-size:9px}
+#libHead .h[aria-sort=descending]::after{content:' \25BC';font-size:9px}
+#libList{scrollbar-gutter:stable}
+.lcols{display:none}
+@media (max-width:820px){#libList .item,#libHead{--lcols:22px minmax(0,2fr) minmax(0,1.3fr) 48px 40px 112px}#libList .item .c-key,#libList .item .c-grp,#libList .item .c-yr,#libList .item .c-pl,#libHead .h-key,#libHead .h-grp,#libHead .h-yr,#libHead .h-pl{display:none}}
 .subp{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;display:grid;gap:10px;min-width:0}
 .subp h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.subp h2 span{font-size:12px;color:var(--dim);font-weight:500;letter-spacing:0;text-transform:none}
 .subp .add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}.subp .add input{min-width:0;width:100%}
@@ -454,6 +471,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
       <button id="libAnalyze" title="Detect the BPM of every track so you can group by tempo">Analyze BPM</button>
     </div>
     <div class="status mono" id="libStatus">Plays music from your device, offline. Draws a waveform and detects BPM on load.</div>
+    <div class="lhead" id="libHead" role="row" aria-label="Library columns. Click a heading to sort."></div>
     <div class="list" id="libList"></div>
   </section>
 
@@ -2193,7 +2211,7 @@ async function restoreLibrary() {
     return { id, ghost: true, file: { size: e.s, lastModified: e.m, name: base }, path: e.p, name: base.replace(/\.[^.]+$/, ''), folder: parts.slice(0, -1).join('/') };
   });
   let hits = []; try { hits = await idb.getMany(items.map(tagKey)); } catch (e) {}
-  items.forEach((it, i) => { const v = hits[i]; if (v && v.t) { it._t = v.t; applyTags(it, v.t); if (v.an) { it.an = true; it.bpm = v.bpm; it.introAt = v.introAt; } } else { applyTags(it, {}); } lib.push(it); libById[it.id] = it; });
+  items.forEach((it, i) => { const v = hits[i]; if (v && v.t) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; it.bpm = v.bpm; it.introAt = v.introAt; } } else { applyTags(it, {}); } lib.push(it); libById[it.id] = it; });
   lib.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
   $('#libStatus').textContent = lib.length + ' tracks loaded from your saved library. They play once your folder is reconnected.';
   renderLib();
@@ -2201,7 +2219,7 @@ async function restoreLibrary() {
 const tagKey = it => it.path + '|' + it.file.size + '|' + (it.file.lastModified || 0);
 const cacheBuf = []; let cacheTimer = 0;
 function cachePut(it) {
-  cacheBuf.push([tagKey(it), { t: it._t || {}, an: !!it.an, bpm: it.an ? it.bpm : undefined, introAt: it.introAt }]);
+  cacheBuf.push([tagKey(it), { t: it._t || {}, an: !!it.an, bpm: it.an ? it.bpm : undefined, introAt: it.introAt, len: it.dur }]);
   if (cacheBuf.length >= 500) flushCache(); else { clearTimeout(cacheTimer); cacheTimer = setTimeout(flushCache, 800); }
 }
 function flushCache() { clearTimeout(cacheTimer); if (!cacheBuf.length) return; const batch = cacheBuf.splice(0); idb.putMany(batch).catch(() => {}); }
@@ -2216,7 +2234,7 @@ async function loadCachedTags(items) {
   const rest = [];
   items.forEach((it, i) => {
     const v = hits[i];
-    if (v && v.t) { it._t = v.t; applyTags(it, v.t); if (v.an) { it.an = true; it.bpm = v.bpm; it.introAt = v.introAt; } }
+    if (v && v.t) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; it.bpm = v.bpm; it.introAt = v.introAt; } }
     else rest.push(it);
   });
   return rest;
@@ -2277,6 +2295,84 @@ $('#pvLvl').value = Math.round(PV.lvl * 100);
 $('#pvLvl').addEventListener('input', e => { PV.lvl = e.target.value / 100; store.set('booth.pvlvl', PV.lvl); if (PV.gain) PV.gain.gain.value = PV.lvl; });
 $('#pvA').addEventListener('click', () => PV.item && loadRef(decks.A, { id: PV.item.id }));
 $('#pvB').addEventListener('click', () => PV.item && loadRef(decks.B, { id: PV.item.id }));
+/* ---------- library columns: sorting, lengths, play counts ---------- */
+const titleOf = it => it.title || (it.name || '').replace(/\.[^.]+$/, '');
+const fmtLen = sec => { sec = Math.round(sec); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+var plays = store.get('booth.plays', {});
+var playSeed = (() => {
+  let v = store.get('booth.playseed', null);
+  if (!v) { v = {}; (store.get('booth.setlog', []) || []).forEach(e => { if (e && e.path) v[e.path] = (v[e.path] || 0) + 1; }); store.set('booth.playseed', v); }
+  return v;
+})();
+const playsOf = it => (plays[trackKey(it)] || 0) + (playSeed[it.path] || 0);
+const COLS = [
+  { k: 'title', h: 'Title', v: it => titleOf(it).toLowerCase(), cls: '' },
+  { k: 'artist', h: 'Artist', v: it => (it.artist || it.albumArtist || '').toLowerCase(), cls: 'h-art' },
+  { k: 'len', h: 'Length', v: it => it.dur || 0, num: 1, cls: 'num h-len' },
+  { k: 'bpm', h: 'BPM', v: it => it.bpm || 0, num: 1, cls: 'num h-bpm' },
+  { k: 'key', h: 'Key', v: it => (it.key || '').toLowerCase(), cls: 'h-key' },
+  { k: 'grouping', h: 'Grouping', v: it => (it.grouping || '').toLowerCase(), cls: 'h-grp' },
+  { k: 'year', h: 'Year', v: it => +yearOf(it) || 0, num: 1, cls: 'num h-yr' },
+  { k: 'plays', h: 'Plays', v: it => playsOf(it), num: 1, cls: 'num h-pl' }
+];
+var libSort = store.get('booth.libsort', null);
+if (libSort && !COLS.some(c => c.k === libSort.k)) libSort = null;
+const col = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+function sortItems(list) {
+  if (!libSort) return list;
+  const c = COLS.find(x => x.k === libSort.k), dir = libSort.dir === 'desc' ? -1 : 1;
+  const empty = x => c.num ? !x : x === '';
+  return list.map(it => ({ it, v: c.v(it), l: titleOf(it) })).sort((A, B) => {
+    const ea = empty(A.v), eb = empty(B.v);
+    if (ea !== eb) return ea ? 1 : -1;
+    const r = ea ? 0 : c.num ? A.v - B.v : col.compare(A.v, B.v);
+    return (r * dir) || col.compare(A.l, B.l);
+  }).map(x => x.it);
+}
+function drawHead() {
+  const h = $('#libHead'); h.replaceChildren();
+  const cb = document.createElement('span'); h.append(cb);
+  COLS.forEach(c => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'h ' + c.cls; b.textContent = c.h;
+    const on = libSort && libSort.k === c.k;
+    b.setAttribute('aria-sort', on ? (libSort.dir === 'desc' ? 'descending' : 'ascending') : 'none');
+    b.title = 'Sort by ' + c.h + '. Click again to reverse, a third time to clear.';
+    b.onclick = () => {
+      if (!libSort || libSort.k !== c.k) libSort = { k: c.k, dir: c.num && c.k !== 'year' ? 'desc' : 'asc' };
+      else if (libSort.dir === (c.num && c.k !== 'year' ? 'desc' : 'asc')) libSort = { k: c.k, dir: libSort.dir === 'asc' ? 'desc' : 'asc' };
+      else libSort = null;
+      store.set('booth.libsort', libSort); drawHead(); renderLib();
+    };
+    h.append(b);
+  });
+  h.append(document.createElement('span'));
+}
+/* track lengths are read in the background (a few at a time) and remembered with the tags */
+let durBusy = 0, durTimer = 0;
+function durSoon() { clearTimeout(durTimer); durTimer = setTimeout(durKick, 600); }
+function durKick() {
+  while (durBusy < 3) {
+    const it = lib.find(x => x.dur === undefined && !x.ghost && x.file && !x._durTry);
+    if (!it) { if (!durBusy && durDirty) { durDirty = false; if (libSort && libSort.k === 'len') renderLib(); } return; }
+    it._durTry = true; durBusy++; durDirty = true;
+    const a = new Audio(), url = URL.createObjectURL(it.file); let done = false;
+    const fin = d => {
+      if (done) return; done = true; clearTimeout(to); a.removeAttribute('src'); a.load(); URL.revokeObjectURL(url);
+      it.dur = isFinite(d) && d > 0 ? d : 0; cachePut(it);
+      const c = document.querySelector('#libList .item[data-id="' + it.id + '"] .c-len'); if (c && it.dur) c.textContent = fmtLen(it.dur);
+      durBusy--; durKick();
+    };
+    const to = setTimeout(() => fin(0), 8000);
+    a.preload = 'metadata'; a.onloadedmetadata = () => fin(a.duration); a.onerror = () => fin(0); a.src = url;
+  }
+}
+let durDirty = false;
+function countPlay(it) {
+  if (!it) return;
+  const k = trackKey(it); plays[k] = (plays[k] || 0) + 1; store.set('booth.plays', plays);
+  const c = document.querySelector('#libList .item[data-id="' + it.id + '"] .c-pl'); if (c) c.textContent = String(playsOf(it));
+  if (libSort && libSort.k === 'plays') renderLib();
+}
 function rowFor(it) {
   const row = document.createElement('div'); row.className = 'item';
   const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'sel'; cb.dataset.id = it.id; cb.checked = libSel.has(it.id); cb.setAttribute('aria-label', 'Select ' + labelOf(it));
@@ -2288,15 +2384,19 @@ function rowFor(it) {
     libAnchor = i; updateSelUi();
   };
   row.append(cb);
-  const t = document.createElement('div'); t.className = 't'; t.textContent = labelOf(it); t.title = it.path;
-  const m = document.createElement('span'); m.className = 'tagn mono'; m.textContent = [it.key, it.bpm ? Math.round(it.bpm) : ''].filter(Boolean).join(' · ');
+  row.dataset.id = it.id;
+  const cell = (cls, txt, title) => { const e = document.createElement('div'); e.className = 'c ' + cls; e.textContent = txt; if (title) e.title = title; return e; };
+  const t = document.createElement('div'); t.className = 't'; t.textContent = titleOf(it); t.title = it.path;
   const a = document.createElement('button'); a.textContent = 'A'; a.className = 'la'; a.onclick = () => loadRef(decks.A, { id: it.id });
   const b = document.createElement('button'); b.textContent = 'B'; b.className = 'lb'; b.onclick = () => loadRef(decks.B, { id: it.id });
-  if (it.ghost) { row.classList.add('ghost'); a.disabled = b.disabled = true; a.title = b.title = 'Reconnect your music folder to play this'; m.textContent = ['offline', m.textContent].filter(Boolean).join(' · '); }
+  const len = cell('num c-len', it.dur ? fmtLen(it.dur) : (it.ghost ? 'offline' : ''));
+  if (it.ghost) { row.classList.add('ghost'); a.disabled = b.disabled = true; a.title = b.title = 'Reconnect your music folder to play this'; }
   const pv = document.createElement('button'); pv.className = 'pv'; pv.dataset.id = it.id; pv.setAttribute('aria-label', 'Preview ' + labelOf(it) + ' in your headphones');
   pv.title = 'Preview in your headphones. Never plays through the main output.'; pvMark(pv, it);
   pv.onclick = () => PV.play(it); if (it.ghost) pv.disabled = true;
-  row.append(t, m, pv, a, b); return row;
+  const acts = document.createElement('div'); acts.className = 'acts'; acts.append(pv, a, b);
+  row.append(t, cell('c-art', it.artist || it.albumArtist || '', it.artist || ''), len, cell('num c-bpm', it.bpm ? String(Math.round(it.bpm)) : ''), cell('c-key', it.key || ''), cell('c-grp', it.grouping || '', it.grouping || ''), cell('num c-yr', yearOf(it)), cell('num c-pl', playsOf(it) ? String(playsOf(it)) : ''), acts);
+  return row;
 }
 function groupKey(it) {
   switch (libGroup) {
@@ -2340,9 +2440,9 @@ function renderLib() {
   if (sideList && sideList.length) renderSide();
   const el = $('#libList'); libAnchor = null;
   refreshGroupingFilter(); refreshYearFilter(); reqSoon();
-  remotePushLib(); updateSelUi();
+  remotePushLib(); updateSelUi(); durSoon();
   if (!lib.length) { el.innerHTML = '<div class="empty">Open a folder of music or add files. Tracks stay on this device and play offline.</div>'; return; }
-  const list = libFiltered();
+  const list = sortItems(libFiltered());
   if (!list.length) { el.innerHTML = '<div class="empty">No tracks match that search.</div>'; return; }
   const frag = document.createDocumentFragment();
   if (libGroup === 'none') {
@@ -2362,7 +2462,8 @@ function renderLib() {
   const entries = [...groups.values()].sort((a, b) => cmp(a.label, b.label));
   const openAll = entries.length <= 3;
   entries.forEach(({ label: k, items }) => {
-    if (libGroup === 'bpm') items.sort((a, b) => (a.bpm || 0) - (b.bpm || 0));
+    if (libSort) items = sortItems(items);
+    else if (libGroup === 'bpm') items.sort((a, b) => (a.bpm || 0) - (b.bpm || 0));
     else if (libGroup === 'album') items.sort((a, b) => (a.track || 999) - (b.track || 999) || labelOf(a).localeCompare(labelOf(b)));
     else items.sort((a, b) => labelOf(a).localeCompare(labelOf(b), undefined, { numeric: true, sensitivity: 'base' }));
     const det = document.createElement('details'); det.className = 'grp';
@@ -2433,7 +2534,7 @@ $('#libAuto').addEventListener('click', () => {
   if (!ids.length) return toast('Add some music first.');
   autoFrom(ids);
 });
-renderLib();
+drawHead(); renderLib();
 { const b = $('#ctlMin'), body = $('#ctlBody');
   const set = min => { body.hidden = min; b.textContent = min ? 'Show' : 'Minimize'; b.setAttribute('aria-expanded', String(!min)); store.set('booth.ctlmin', min); };
   b.addEventListener('click', () => set(!body.hidden)); set(store.get('booth.ctlmin', false)); }
@@ -3224,7 +3325,7 @@ function logSet(d) {
   setLog.push({ t: Date.now(), deck: d.id, title: d.titleShown, bpm: d.bpm || 0, key: it && it.key || '', path: it ? it.path : '', vid: !d.local && d.vid ? d.vid : '' });
   if (setLog.length > 500) setLog.shift();
   store.set('booth.setlog', setLog); renderSet();
-  reqAutoDone(d.titleShown || '', it);
+  reqAutoDone(d.titleShown || '', it); countPlay(it);
 }
 const hhmm = t => { const x = new Date(t); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
 function renderSet() {
