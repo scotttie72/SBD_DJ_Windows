@@ -55,7 +55,7 @@ input[type=text],input[type=number],input[type=password],select{background:var(-
 .rqt{font-weight:600;overflow-wrap:anywhere}.rqw{color:var(--dim);font-size:12px}
 .rqm{font-size:12px;color:var(--dim);overflow-wrap:anywhere}.rqm.hit{color:var(--fg)}
 .rqb{display:flex;flex-wrap:wrap;gap:4px}.rqb button{padding:4px 8px;font-size:11px}
-.lcols,#libList .item,#libHead{--lcols:22px minmax(0,2.4fr) minmax(0,1.6fr) 54px 48px 40px minmax(0,1.1fr) 52px 52px 112px}
+.lcols,#libList .item,#libHead{--lcols:22px minmax(0,2.4fr) minmax(0,1.6fr) 54px 48px 40px minmax(0,1.1fr) 52px 52px 142px}
 #libList .item{display:grid;grid-template-columns:var(--lcols);gap:8px;align-items:center}
 #libList .item>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #libList .item .c{font-size:12px;color:var(--dim)}
@@ -72,12 +72,17 @@ input[type=text],input[type=number],input[type=password],select{background:var(-
 #libHead .h[aria-sort=descending]::after{content:' \25BC';font-size:9px}
 #libList{scrollbar-gutter:stable}
 .lcols{display:none}
-@media (max-width:820px){#libList .item,#libHead{--lcols:22px minmax(0,2fr) minmax(0,1.3fr) 48px 40px 112px}#libList .item .c-key,#libList .item .c-grp,#libList .item .c-yr,#libList .item .c-pl,#libHead .h-key,#libHead .h-grp,#libHead .h-yr,#libHead .h-pl{display:none}}
+@media (max-width:820px){#libList .item,#libHead{--lcols:22px minmax(0,2fr) minmax(0,1.3fr) 48px 40px 142px}#libList .item .c-key,#libList .item .c-grp,#libList .item .c-yr,#libList .item .c-pl,#libHead .h-key,#libHead .h-grp,#libHead .h-yr,#libHead .h-pl{display:none}}
 .subp{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;display:grid;gap:10px;min-width:0}
 .subp h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.subp h2 span{font-size:12px;color:var(--dim);font-weight:500;letter-spacing:0;text-transform:none}
 .subp .add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}.subp .add input{min-width:0;width:100%}
 .subp .list{max-height:240px;overflow:auto}
 .autodj .checks{gap:6px 14px}
+.libwrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:8px;align-items:start;min-width:0}
+.libwrap>.crate{margin:0;min-width:0}
+.libwrap>.slist{display:grid;gap:10px;align-content:start;position:sticky;top:8px}
+#slItems{max-height:min(52vh,560px);min-height:280px;overflow:auto;align-content:start;scrollbar-gutter:stable}
+@media (max-width:1000px){.libwrap{grid-template-columns:minmax(0,1fr)}.libwrap>.slist{position:static}#slItems{min-height:0;max-height:300px}}
 @media (max-width:1100px){.shell{grid-template-columns:minmax(0,1fr)}.req{position:static;max-height:none}}
 .console{display:grid;grid-template-columns:minmax(0,1fr) 230px minmax(0,1fr);gap:16px;align-items:start}
 @media (max-width:980px){.console{grid-template-columns:minmax(0,1fr)}}
@@ -203,7 +208,7 @@ dl.map dd{margin:0;color:var(--dim)}
 body{padding:8px;background:radial-gradient(1200px 500px at 50% -120px,#10131a,#07080a 70%) fixed,#07080a}
 .shell,.app{gap:8px}
 .app>*{order:10}
-.app>.top,.app>.banner{order:0}.app>.console{order:1}.app>#libPanel{order:2}.app>.autodj{order:3}
+.app>.top,.app>.banner{order:0}.app>.console{order:1}.app>#libWrap{order:2}.app>.autodj{order:3}
 .top{padding:0 4px;align-items:center}
 .top h1{font-size:15px;letter-spacing:.3em;color:var(--ui)}
 .top p{font-size:11px}
@@ -280,6 +285,16 @@ input[type=range]:focus-visible{outline:1px solid var(--ui);outline-offset:3px}
 .libbar .grpb:last-child{border-right:0;padding-right:0}
 #dupPanel{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:8px;background:var(--panel-2,#15171d)}
 #dupPanel[hidden]{display:none}
+#tagPanel{border:1px solid var(--line);border-top:3px solid var(--ui,#2d9bff);border-radius:8px;padding:10px;display:grid;gap:8px;background:var(--panel-2,#15171d)}
+#tagPanel[hidden]{display:none}
+#tagPanel .row button{flex:0 0 auto;min-width:40px}#tagPanel .row{align-items:center}#tagPanel #tagSave{background:var(--ui,#2d9bff);color:#04121f;border-color:var(--ui,#2d9bff)}
+#tagPanel .tagg{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+#tagPanel .tagg label{display:grid;gap:3px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+#tagPanel .tagg label.w2{grid-column:span 2}
+@media (max-width:520px){#tagPanel .tagg label.w2{grid-column:auto}}
+#tagPanel .tagg input{width:100%;min-width:0;text-transform:none;letter-spacing:0;font-size:14px}
+#tagPanel .tagg input.changed{border-color:var(--ui,#2d9bff)}
+#tagPanel .tagg input.bad{border-color:#f87171}
 #dupPanel .dlist{max-height:340px;overflow:auto;display:grid;gap:8px}
 #dupPanel .dg{border:1px solid var(--line);border-radius:6px;padding:6px 8px;display:grid;gap:2px}
 #dupPanel .dg h4{margin:0 0 2px;font-size:13px}
@@ -352,6 +367,7 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
 
 
 
+  <div class="libwrap" id="libWrap">
   <section class="crate" id="libPanel" aria-label="Local library">
     <h2>Local library</h2>
     <div class="libtop">
@@ -406,6 +422,7 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
         <button id="selQueue" title="Add the selection (or everything shown) to the end of the Auto DJ queue">Add to Auto DJ queue</button>
         <button id="libAuto" title="Load the ticked tracks, or everything shown if none are ticked, into the Auto DJ queue. It starts when you press Start auto DJ.">Load into Auto DJ</button>
         <button id="selCrate" title="Add the selection (or everything shown) to the crate chosen below">Add to crate</button>
+        <button id="tagOpen" title="Edit the title, artist, album, year, genre, BPM, key and grouping of the ticked tracks">Edit tags</button>
       </div>
     </div>
     <details class="more" id="libCrates"><summary>Crates</summary>
@@ -432,7 +449,7 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
     <details class="more" id="libMore"><summary>More library tools</summary>
       <div class="row">
       <button id="m3uBtn" title="Import an .m3u or .m3u8 playlist as a crate. Open your music folder first so Booth can find the files.">Import M3U</button>
-      <input type="file" id="m3uFile"      <input type="file" id="m3uFile" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain" hidden>
+      <input type="file" id="m3uFile" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain" hidden>
       <button id="libAnalyze" title="Detect the BPM of every track so you can group by tempo">Analyze BPM</button>
         <label class="chk" title="While no deck is playing, Booth quietly works out the BPM, key and loudness of tracks that do not have them yet."><input type="checkbox" id="autoAn"> Analyze in the background</label>
         <label class="chk" title="Rescan quietly when you come back to Booth (at most every two minutes)"><input type="checkbox" id="libAutoRefresh"> Auto-refresh</label>
@@ -443,6 +460,18 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
     <input type="file" id="fileFolder" webkitdirectory multiple hidden>
     <input type="file" id="fileMulti"accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus" multiple hidden>
     <div class="status mono" id="libStatus">Plays music from your device, offline. Draws a waveform and detects BPM on load.</div>
+    <div class="tagp" id="tagPanel" hidden role="dialog" aria-label="Tag editor">
+      <div class="row"><strong id="tagTitle">Tag editor</strong><span style="flex:1"></span><button id="tagPrev" aria-label="Previous track">◀</button><button id="tagNext" aria-label="Next track">▶</button><button id="tagClose" aria-label="Close tag editor">×</button></div>
+      <div class="status mono" id="tagFile"></div>
+      <div class="tagg" id="tagFields"></div>
+      <datalist id="tagDl-artist"></datalist><datalist id="tagDl-album"></datalist><datalist id="tagDl-genre"></datalist><datalist id="tagDl-grouping"></datalist>
+      <div class="row">
+        <label class="chk" title="Also write the changes into each file's own tags (MP3, FLAC and M4A). Otherwise they are only remembered inside Booth."><input type="checkbox" id="tagWrite" checked> Save into file tags</label>
+        <span style="flex:1"></span>
+        <button id="tagSave" class="primary">Save</button><button id="tagSaveNext">Save and next</button>
+      </div>
+      <div class="status mono" id="tagNote" aria-live="polite">Only the boxes you change are saved. Empty a box to remove that tag.</div>
+    </div>
     <div class="dup" id="dupPanel" hidden>
       <div class="row"><strong id="dupTitle">Duplicates</strong><span style="flex:1"></span><button id="dupHide">Hide the ticked copies</button><button id="dupRestore">Show hidden again</button><button id="dupClose" aria-label="Close duplicates">×</button></div>
       <div class="status mono" id="dupNote">Booth never deletes files. Hiding a copy only removes it from this library list.</div>
@@ -451,6 +480,13 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
     <div class="lhead" id="libHead" role="row" aria-label="Library columns. Click a heading to sort."></div>
     <div class="list" id="libList"></div>
   </section>
+  <section class="crate slist" id="slist" aria-label="Side list">
+    <h2>Side list <span id="slCount"></span></h2>
+    <div class="rqw">Songs lined up to play next. Add them from the library (tick tracks, then Add to side list) or from a request.</div>
+    <div class="rqlist" id="slItems"></div>
+    <div class="row"><button id="slToAuto" title="Put the whole side list into the Auto DJ queue. It starts when you press Start auto DJ.">Load into Auto DJ</button><button id="slClear">Clear list</button></div>
+  </section>
+  </div>
   <section class="crate tools" id="tools" aria-label="Settings and tools">
     <div class="tabs" id="toolTabs" role="tablist"></div>
   <section data-tab="Set list" class="tabpane crate" id="setPanel" aria-label="Set list">
@@ -604,12 +640,6 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
     <textarea id="nsrPaste" rows="4" placeholder="Paste requests here, one per line (song and artist)" aria-label="Paste song requests"></textarea>
     <div class="row"><button id="nsrAdd">Add pasted requests</button></div>
   </div>
-  <section class="subp slist" id="slist" aria-label="Side list">
-    <h2>Side list <span id="slCount"></span></h2>
-    <div class="rqw">Songs lined up to play next. Add them from the library (tick tracks, then Add to side list) or from a request.</div>
-    <div class="rqlist" id="slItems"></div>
-    <div class="row"><button id="slToAuto" title="Put the whole side list into the Auto DJ queue. It starts when you press Start auto DJ.">Load into Auto DJ</button><button id="slClear">Clear list</button></div>
-  </section>
   <section class="subp autodj" aria-label="Auto DJ">
     <h2>Auto DJ</h2>
     <div class="add">
@@ -2370,7 +2400,16 @@ function cachePut(it) {
   if (cacheBuf.length >= 500) flushCache(); else { clearTimeout(cacheTimer); cacheTimer = setTimeout(flushCache, 800); }
 }
 function flushCache() { clearTimeout(cacheTimer); if (!cacheBuf.length) return; const batch = cacheBuf.splice(0); idb.putMany(batch).catch(() => {}); }
-function applyOverride(it) { const g = gover[trackKey(it)]; if (g !== undefined) { if (g) it.grouping = g; else delete it.grouping; } }
+function applyOverride(it) {
+  const k = trackKey(it), g = gover[k]; if (g !== undefined) { if (g) it.grouping = g; else delete it.grouping; }
+  const o = tover && tover[k]; if (!o) return;
+  for (const [f, v] of Object.entries(o)) {
+    const key = TAGREAD[f] || f;
+    if (v) it[key] = f === 'bpm' ? parseFloat(v) : v; else delete it[key];
+    if (f === 'bpm') { if (v) it.bpm = parseFloat(v); }
+    if (f === 'key') it.keyDet = false;
+  }
+}
 function applyTags(it, t) {
   Object.assign(it, t); applyOverride(it);
   if (!it.artist) { const m = it.name.match(/^(.+?)\s+-\s+(.+)$/); if (m) { it.artist = m[1].trim(); it.title = it.title || m[2].trim(); } }
@@ -2499,7 +2538,7 @@ let durBusy = 0, durTimer = 0;
 function durSoon() { clearTimeout(durTimer); durTimer = setTimeout(durKick, 600); }
 function durKick() {
   while (durBusy < 3) {
-    const it = lib.find(x => x.dur === undefined && !x.ghost && x.file && !x._durTry);
+    const it = lib.find(x => x.dur === undefined && !x.ghost && x.file instanceof Blob && !x._durTry);
     if (!it) { if (!durBusy && durDirty) { durDirty = false; if (libSort && libSort.k === 'len') renderLib(); } return; }
     it._durTry = true; durBusy++; durDirty = true;
     const a = new Audio(), url = URL.createObjectURL(it.file); let done = false;
@@ -2541,7 +2580,8 @@ function rowFor(it) {
   const pv = document.createElement('button'); pv.className = 'pv'; pv.dataset.id = it.id; pv.setAttribute('aria-label', 'Preview ' + labelOf(it) + ' in your headphones');
   pv.title = 'Preview in your headphones. Never plays through the main output.'; pvMark(pv, it);
   pv.onclick = () => PV.play(it); if (it.ghost) pv.disabled = true;
-  const acts = document.createElement('div'); acts.className = 'acts'; acts.append(pv, a, b);
+  const ed = document.createElement('button'); ed.textContent = '✎'; ed.className = 'ed'; ed.title = 'Edit tags'; ed.setAttribute('aria-label', 'Edit tags of ' + labelOf(it)); ed.onclick = () => openTagEditor([it]); if (it.ghost) ed.disabled = true;
+  const acts = document.createElement('div'); acts.className = 'acts'; acts.append(pv, a, b, ed);
   row.append(t, cell('c-art', it.artist || it.albumArtist || '', it.artist || ''), len, cell('num c-bpm', it.bpm ? String(Math.round(it.bpm)) : ''), cell('c-key' + (it.keyDet ? ' det' : ''), it.key || '', it.keyDet ? 'Detected from the audio, so it can be wrong. A key tag in the file overrides it.' : ''), cell('c-grp', it.grouping || '', it.grouping || ''), cell('num c-yr', yearOf(it)), cell('num c-pl', playsOf(it) ? String(playsOf(it)) : ''), acts);
   return row;
 }
@@ -2985,6 +3025,9 @@ addEventListener('focus', autoRefreshNow); document.addEventListener('visibility
 /* ---------- grouping: set it on tracks and write it into the files' own tags (MP3, FLAC, M4A) ---------- */
 var gover = {}, goverTimer = 0;
 const goverReady = (window.indexedDB ? idb.getMeta('gover') : Promise.resolve()).then(v => { gover = v || {}; lib.forEach(applyOverride); if (lib.length) renderLib(); }).catch(() => {});
+var tover = {}, toverTimer = 0;
+const toverReady = (window.indexedDB ? idb.getMeta('tover') : Promise.resolve()).then(v => { tover = v || {}; lib.forEach(applyOverride); if (lib.length) renderLib(); }).catch(() => {});
+function saveTover() { clearTimeout(toverTimer); toverTimer = setTimeout(() => { if (window.indexedDB) idb.putMeta('tover', tover).catch(() => {}); }, 400); }
 function saveGover() { clearTimeout(goverTimer); goverTimer = setTimeout(() => { if (window.indexedDB) idb.putMeta('gover', gover).catch(() => {}); }, 400); }
 const te = new TextEncoder();
 const cat = parts => { let n = 0; parts.forEach(p => { n += p.length; }); const o = new Uint8Array(n); let k = 0; parts.forEach(p => { o.set(p, k); k += p.length; }); return o; };
@@ -2993,7 +3036,10 @@ const ss32 = n => new Uint8Array([(n >>> 21) & 127, (n >>> 14) & 127, (n >>> 7) 
 const le32 = n => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]);
 const setBe32 = (b, o, n) => { b[o] = (n >>> 24) & 255; b[o + 1] = (n >>> 16) & 255; b[o + 2] = (n >>> 8) & 255; b[o + 3] = n & 255; };
 
-async function writeMp3(file, g) {
+const ID3DROP = { title: ['TIT2'], artist: ['TPE1'], albumArtist: ['TPE2'], album: ['TALB'], genre: ['TCON'], year: ['TDRC', 'TYER'], bpm: ['TBPM'], key: ['TKEY'], grouping: ['TIT1', 'GRP1'] };
+const ID3SET = { title: 'TIT2', artist: 'TPE1', albumArtist: 'TPE2', album: 'TALB', genre: 'TCON', bpm: 'TBPM', key: 'TKEY', grouping: 'TIT1' };
+async function writeMp3(file, ch) {
+  const drop = new Set(Object.keys(ch).flatMap(k => ID3DROP[k] || [])); let dropped = 0;
   const h = await rb(file, 0, 10); let frames = [], ver = 4, flags = 0, oldBody = 0, audioStart = 0, hadGrp1 = false, tagged = false;
   if (ascii(h, 0, 3) === 'ID3') {
     tagged = true; ver = h[3]; flags = h[5];
@@ -3005,11 +3051,11 @@ async function writeMp3(file, g) {
     while (pos + 10 <= tag.length && tag[pos]) {
       const id = ascii(tag, pos, 4), sz = ver === 4 ? sync32(tag, pos + 4) : u32(tag, pos + 4);
       if (!/^[A-Z0-9]{4}$/.test(id) || pos + 10 + sz > tag.length) throw new Error('the tag looks damaged');
-      if (id === 'TIT1') { /* replaced below */ } else if (id === 'GRP1') hadGrp1 = true; else frames.push(tag.subarray(pos, pos + 10 + sz));
+      if (drop.has(id)) { if (id === 'GRP1') hadGrp1 = true; dropped++; } else frames.push(tag.subarray(pos, pos + 10 + sz));
       pos += 10 + sz;
     }
     if (ascii(await rb(file, audioStart, 3), 0, 3) === 'ID3') throw new Error('the file has stacked tags');
-  } else if (!g) return null;
+  } else if (!Object.values(ch).some(Boolean)) return null;
   const mk = (id, text) => {
     let enc, bytes;
     if (ver === 4) { enc = 3; bytes = te.encode(text); }
@@ -3018,14 +3064,22 @@ async function writeMp3(file, g) {
     const data = cat([[enc], bytes]);
     return cat([te.encode(id), ver === 4 ? ss32(data.length) : be32(data.length), [0, 0], data]);
   };
-  if (g) { frames.push(mk('TIT1', g)); if (hadGrp1) frames.push(mk('GRP1', g)); }
+  let added = 0;
+  for (const [k, v] of Object.entries(ch)) {
+    if (!v) continue; added++;
+    if (k === 'year') frames.push(mk(ver === 4 ? 'TDRC' : 'TYER', ver === 4 ? v : v.slice(0, 4)));
+    else { frames.push(mk(ID3SET[k], v)); if (k === 'grouping' && hadGrp1) frames.push(mk('GRP1', v)); }
+  }
+  if (tagged && !added && !dropped) return null;
   const total = frames.reduce((n, f) => n + f.length, 0);
   const body = tagged && total <= oldBody ? oldBody : total + 1024;
   const head = cat([te.encode('ID3'), [ver, 0, flags & 0x20], ss32(body)]);
   return new Blob([head, ...frames, new Uint8Array(body - total), file.slice(audioStart)], { type: file.type || 'audio/mpeg' });
 }
 
-async function writeFlac(file, g) {
+const VDROP = { title: ['TITLE'], artist: ['ARTIST'], albumArtist: ['ALBUMARTIST', 'ALBUM ARTIST'], album: ['ALBUM'], genre: ['GENRE'], year: ['DATE', 'YEAR'], bpm: ['BPM', 'TEMPO'], key: ['INITIALKEY', 'KEY'], grouping: ['GROUPING', 'CONTENTGROUP'] };
+const VSET = { title: 'TITLE', artist: 'ARTIST', albumArtist: 'ALBUMARTIST', album: 'ALBUM', genre: 'GENRE', year: 'DATE', bpm: 'BPM', key: 'INITIALKEY', grouping: 'GROUPING' };
+async function writeFlac(file, ch) {
   if (ascii(await rb(file, 0, 4), 0, 4) !== 'fLaC') throw new Error('not a FLAC file');
   let pos = 4, last = false; const blocks = [];
   while (!last) {
@@ -3042,9 +3096,11 @@ async function writeFlac(file, g) {
     const n = u32le(b, o); o += 4;
     for (let i = 0; i < n; i++) { const l = u32le(b, o); o += 4; if (o + l > b.length) throw new Error('the comment block looks damaged'); comments.push(b.subarray(o, o + l)); o += l; }
   }
-  const keep = comments.filter(c => { const s = new TextDecoder().decode(c.subarray(0, 14)).toUpperCase(); return !(s.startsWith('GROUPING=') || s.startsWith('CONTENTGROUP=')); });
-  if (g) keep.push(te.encode('GROUPING=' + g));
-  else if (!vc || keep.length === comments.length) return null;
+  const dropSet = new Set(Object.keys(ch).flatMap(k => VDROP[k] || []));
+  const keep = comments.filter(c => { const nm = new TextDecoder().decode(c.subarray(0, 40)).split('=')[0].toUpperCase(); return !dropSet.has(nm); });
+  const dropped = comments.length - keep.length; let added = 0;
+  for (const [k, v] of Object.entries(ch)) if (v) { keep.push(te.encode(VSET[k] + '=' + v)); added++; }
+  if (!added && !dropped) return null;
   const nv = cat([le32(vendor.length), vendor, le32(keep.length), ...keep.flatMap(c => [le32(c.length), c])]);
   if (nv.length >= 1 << 24) throw new Error('the comment block is too large');
   const out = blocks.map(b => b.type === 4 ? { type: 4, data: nv } : { type: b.type, data: file.slice(b.start, b.start + b.len), len: b.len });
@@ -3055,7 +3111,7 @@ async function writeFlac(file, g) {
   return new Blob(parts, { type: file.type || 'audio/flac' });
 }
 
-async function writeM4a(file, g) {
+async function writeM4a(file, ch) {
   const tops = []; let pos = 0;
   while (pos + 8 <= file.size) {
     const h = await rb(file, pos, 16); let size = u32(h, 0); const type = ascii(h, 4, 4);
@@ -3074,14 +3130,17 @@ async function writeM4a(file, g) {
   const find = (b, box, type, skip) => kids(b, box.start + 8 + (skip || 0), box.end).find(k => k.type === type);
   const udta = find(mb, { start: 0, end: mb.length }, 'udta'), meta = udta && find(mb, udta, 'meta'), ilst = meta && find(mb, meta, 'ilst', 4);
   if (!ilst) throw new Error('the file has no tag area yet');
-  const GRP = '©grp';
-  const items = kids(mb, ilst.start + 8, ilst.end), old = items.find(k => k.type === GRP);
-  if (!g && !old) return null;
-  const kept = items.filter(k => k.type !== GRP).map(k => mb.subarray(k.start, k.end));
-  if (g) {
-    const txt = te.encode(g), data = cat([be32(16 + txt.length), te.encode('data'), [0, 0, 0, 1], [0, 0, 0, 0], txt]);
-    kept.push(cat([be32(8 + data.length), new Uint8Array([0xA9, 0x67, 0x72, 0x70]), data]));
+  const MP4SET = { title: '©nam', artist: '©ART', albumArtist: 'aART', album: '©alb', genre: '©gen', year: '©day', grouping: '©grp' };
+  const dropT = new Set(); Object.keys(ch).forEach(k => { if (MP4SET[k]) dropT.add(MP4SET[k]); if (k === 'genre') dropT.add('gnre'); if (k === 'bpm') dropT.add('tmpo'); });
+  const code = t => Uint8Array.from(t, c => c.charCodeAt(0));
+  const items = kids(mb, ilst.start + 8, ilst.end), old = items.filter(k => dropT.has(k.type));
+  const kept = items.filter(k => !dropT.has(k.type)).map(k => mb.subarray(k.start, k.end)); let added = 0;
+  for (const [k, v] of Object.entries(ch)) {
+    if (!v) continue;
+    if (k === 'bpm') { const n = Math.round(parseFloat(v)), data = cat([be32(18), te.encode('data'), [0, 0, 0, 21], [0, 0, 0, 0], [(n >> 8) & 255, n & 255]]); kept.push(cat([be32(8 + data.length), te.encode('tmpo'), data])); added++; }
+    else if (MP4SET[k]) { const txt = te.encode(v), data = cat([be32(16 + txt.length), te.encode('data'), [0, 0, 0, 1], [0, 0, 0, 0], txt]); kept.push(cat([be32(8 + data.length), code(MP4SET[k]), data])); added++; }
   }
+  if (!added && !old.length) return null;
   const body = cat(kept), newIlst = cat([be32(8 + body.length), te.encode('ilst'), body]);
   const delta = newIlst.length - (ilst.end - ilst.start);
   const nm = cat([mb.subarray(0, ilst.start), newIlst, mb.subarray(ilst.end)]);
@@ -3098,12 +3157,13 @@ async function writeM4a(file, g) {
   }
   return new Blob([file.slice(0, moov.start), nm, file.slice(moov.end)], { type: file.type || 'audio/mp4' });
 }
-async function buildTagged(file, g) {
+async function buildTagged(file, ch) {
+  if (typeof ch === 'string') ch = { grouping: ch };
   const n = (file.name || '').toLowerCase();
-  if (/\.mp3$/.test(n)) return writeMp3(file, g);
-  if (/\.flac$/.test(n)) return writeFlac(file, g);
-  if (/\.(m4a|mp4)$/.test(n)) return writeM4a(file, g);
-  throw new Error('this file type cannot hold a grouping tag');
+  if (/\.mp3$/.test(n)) return writeMp3(file, ch);
+  if (/\.flac$/.test(n)) return writeFlac(file, ch);
+  if (/\.(m4a|mp4)$/.test(n)) return writeM4a(file, ch);
+  throw new Error('this file type cannot hold these tags');
 }
 function rekey(oldKey, newKey) {
   if (oldKey === newKey) return;
@@ -3111,22 +3171,38 @@ function rekey(oldKey, newKey) {
   let c = false; Object.keys(crates).forEach(n => { crates[n] = crates[n].map(r => { if (r === 'L|' + oldKey) { c = true; return 'L|' + newKey; } return r; }); });
   if (c) store.set('booth.crates', crates);
   if (gover[oldKey] !== undefined) { gover[newKey] = gover[oldKey]; delete gover[oldKey]; saveGover(); }
+  if (tover[oldKey]) { tover[newKey] = tover[oldKey]; delete tover[oldKey]; saveTover(); }
 }
 /* builds the new file in memory, checks that it reads back correctly and that no other tag changed, and only then replaces the file */
-async function writeGroupingToFile(it, g) {
-  const nb = await buildTagged(it.file, g);
-  if (!nb) return 'same';
+const TAGREAD = { title: 'title', artist: 'artist', albumArtist: 'albumArtist', album: 'album', genre: 'genre', year: 'year', bpm: 'tagBpm', key: 'key', grouping: 'grouping' };
+const tagNorm = (k, v) => k === 'year' ? ((String(v || '').match(/(19|20)\d\d/) || [''])[0]) : k === 'bpm' ? (v ? String(Math.round(parseFloat(v) * 10) / 10) : '') : k === 'key' ? (camelot(String(v || '')) || '') : String(v || '');
+async function writeTagsToFile(it, ch) {
+  const fileCh = Object.assign({}, ch), extra = [];
+  if (/\.(m4a|mp4)$/i.test(it.file.name || '') && fileCh.key !== undefined) { delete fileCh.key; extra.push('key'); }
+  if (!Object.keys(fileCh).length) return { state: 'same', extra };
+  const nb = await buildTagged(it.file, fileCh);
+  if (!nb) return { state: 'same', extra };
   const [t, before] = [await readTags(nb), await readTags(it.file)];
-  if ((t.grouping || '') !== g) throw new Error('the new tag did not read back');
-  for (const k of ['title', 'artist', 'albumArtist', 'album', 'genre', 'year', 'track', 'tagBpm', 'key']) if ((t[k] || '') !== (before[k] || '')) throw new Error('another tag would have changed');
+  for (const k of Object.keys(TAGREAD)) {
+    const rk = TAGREAD[k];
+    if (k in fileCh) { if (tagNorm(k, t[rk]) !== tagNorm(k, fileCh[k])) throw new Error('the new ' + k + ' tag did not read back'); }
+    else if (String(t[rk] || '') !== String(before[rk] || '')) throw new Error('another tag would have changed');
+  }
+  if ((t.track || '') !== (before.track || '')) throw new Error('another tag would have changed');
   const w = await it.fh.createWritable();
   try { await w.write(nb); await w.close(); } catch (e) { try { await w.abort(); } catch (x) {} throw e; }
   const oldKey = trackKey(it), f2 = await it.fh.getFile();
   relPaths.set(f2, it.path); it.file = f2; fhMap.set(f2, { fh: it.fh, root: it.root });
-  it._t = Object.assign({}, it._t || {}); if (g) it._t.grouping = g; else delete it._t.grouping;
-  rekey(oldKey, trackKey(it)); delete gover[trackKey(it)]; cachePut(it);
-  return 'written';
+  const nk = trackKey(it); rekey(oldKey, nk);
+  it._t = t; TAGKEYS.forEach(k => { delete it[k]; }); if ('bpm' in fileCh) delete it.bpm; applyTags(it, t);
+  if (fileCh.bpm && t.tagBpm) it.bpm = t.tagBpm;
+  if ('key' in fileCh) it.keyDet = false;
+  if ('grouping' in fileCh) delete gover[nk];
+  if (tover[nk]) { Object.keys(fileCh).forEach(k => { delete tover[nk][k]; }); if (!Object.keys(tover[nk]).length) delete tover[nk]; saveTover(); }
+  cachePut(it);
+  return { state: 'written', extra };
 }
+const writeGroupingToFile = (it, g) => writeTagsToFile(it, { grouping: g }).then(r => r.state);
 const grpArm = { t: 0 };
 async function applyGrouping(raw, remove) {
   const g = remove ? '' : String(raw || '').trim().replace(/\s+/g, ' ');
@@ -3438,6 +3514,112 @@ renderReq();
   show(panes.some(p => p.dataset.tab === want) ? want : panes[0].dataset.tab);
   window.showToolTab = show;
 }
+
+/* ---------- tag editor ---------- */
+const TAGF = [
+  { k: 'title', l: 'Title', w: 2 }, { k: 'artist', l: 'Artist', dl: 1 }, { k: 'album', l: 'Album', dl: 1 }, { k: 'albumArtist', l: 'Album artist' },
+  { k: 'genre', l: 'Genre', dl: 1 }, { k: 'year', l: 'Year', mode: 'numeric', max: 4 }, { k: 'bpm', l: 'BPM', mode: 'decimal' },
+  { k: 'key', l: 'Key (like 8A or Am)' }, { k: 'grouping', l: 'Grouping', dl: 1 }
+];
+const tagGet = (it, k) => k === 'bpm' ? (it.tagBpm || '') : k === 'year' ? (it.year ? yearOf(it) : '') : (it[k] || '');
+let tagItems = [], tagIdx = 0, tagOrig = {}, tagTouched = new Set(), tagArm = 0;
+function tagFill() {
+  const box = $('#tagFields'); box.replaceChildren(); tagTouched.clear(); tagOrig = {};
+  const multi = tagItems.length > 1;
+  $('#tagTitle').textContent = multi ? 'Tag editor: ' + tagItems.length + ' tracks' : 'Tag editor';
+  $('#tagFile').textContent = multi ? 'Changes apply to all ' + tagItems.length + ' ticked tracks. A box that says (different) is left alone unless you type in it.' : tagItems[0].path + (tagItems[0].fh ? '' : '  (no folder access: changes stay inside Booth)');
+  $('#tagPrev').hidden = $('#tagNext').hidden = $('#tagSaveNext').hidden = multi;
+  TAGF.forEach(f => {
+    const vals = [...new Set(tagItems.map(it => String(tagGet(it, f.k))))], one = vals.length === 1;
+    tagOrig[f.k] = one ? vals[0] : null;
+    const l = document.createElement('label'); if (f.w) l.className = 'w2'; l.append(f.l);
+    const i = document.createElement('input'); i.type = 'text'; i.id = 'tagIn-' + f.k; i.autocomplete = 'off'; i.value = one ? vals[0] : ''; if (!one) i.placeholder = '(different)';
+    if (f.dl) i.setAttribute('list', 'tagDl-' + f.k); if (f.mode) i.inputMode = f.mode; if (f.max) i.maxLength = f.max;
+    i.addEventListener('input', () => { tagTouched.add(f.k); i.classList.toggle('changed', tagOrig[f.k] === null || i.value.trim() !== tagOrig[f.k]); i.classList.remove('bad'); });
+    i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); tagSave(false); } });
+    l.append(i); box.append(l);
+  });
+  const dl = (k, arr) => { const d = $('#tagDl-' + k); d.replaceChildren(); [...new Set(arr.filter(Boolean))].sort(col.compare).slice(0, 600).forEach(v => { const o = document.createElement('option'); o.value = v; d.append(o); }); };
+  dl('artist', lib.map(x => x.artist)); dl('album', lib.map(x => x.album)); dl('genre', lib.map(x => x.genre)); dl('grouping', lib.map(x => x.grouping));
+  $('#tagNote').textContent = 'Only the boxes you change are saved. Empty a box to remove that tag.';
+}
+function openTagEditor(items) {
+  items = items.filter(x => !x.ghost); if (!items.length) return toast('Tick the tracks you want to edit first, or use the pencil on a row.');
+  tagItems = items; tagIdx = 0; tagFill(); $('#tagPanel').hidden = false; $('#tagPanel').scrollIntoView({ block: 'nearest' });
+  $('#tagWrite').checked = !!window.showDirectoryPicker && $('#tagWrite').checked;
+  const f = items.length === 1 ? $('#tagIn-title') : $('#tagIn-genre'); if (f) f.focus();
+}
+function tagStep(d) {
+  if (tagItems.length !== 1) return;
+  const list = sortItems(libFiltered()).filter(x => !x.ghost), i = list.findIndex(x => x.id === tagItems[0].id), n = list[i + d];
+  if (!n) return toast(d > 0 ? 'That was the last track shown.' : 'That is the first track shown.');
+  tagItems = [n]; tagFill(); $('#tagIn-title').focus();
+}
+async function tagSave(next) {
+  const ch = {}, bad = [];
+  for (const f of TAGF) {
+    if (!tagTouched.has(f.k)) continue;
+    const inp = $('#tagIn-' + f.k); let v = inp.value.replace(/\s+/g, ' ').trim();
+    if (tagOrig[f.k] !== null && v === tagOrig[f.k]) continue;
+    if (f.k === 'year' && v && !/^(1[89]|20)\d\d$/.test(v)) { bad.push('Year must be four digits.'); inp.classList.add('bad'); continue; }
+    if (f.k === 'bpm' && v) { const n = parseFloat(v.replace(',', '.')); if (!(n >= 40 && n <= 250)) { bad.push('BPM must be between 40 and 250.'); inp.classList.add('bad'); continue; } v = String(Math.round(n * 10) / 10); }
+    if (f.k === 'key' && v) { const c = camelot(v); if (!c) { bad.push('Key not recognised. Use 8A, 8B, Am, C#m and so on.'); inp.classList.add('bad'); continue; } v = c; }
+    if (f.k === 'title' && tagItems.length > 1 && !v) { bad.push('Titles cannot be emptied for several tracks at once.'); inp.classList.add('bad'); continue; }
+    ch[f.k] = v;
+  }
+  const note = $('#tagNote');
+  if (bad.length) return note.textContent = bad.join(' ');
+  if (!Object.keys(ch).length) return note.textContent = 'Nothing changed.';
+  const write = $('#tagWrite').checked && !!window.showDirectoryPicker, btn = $('#tagSave');
+  if (write && tagItems.length > 20 && !tagArm) {
+    const old = btn.textContent; btn.textContent = 'Change ' + tagItems.length + ' files? Click again';
+    tagArm = setTimeout(() => { tagArm = 0; btn.textContent = old; }, 4000); return;
+  }
+  if (tagArm) { clearTimeout(tagArm); tagArm = 0; btn.textContent = 'Save'; }
+  let granted = new Set();
+  if (write) {
+    const roots = [...new Set(tagItems.map(x => x.root).filter(Boolean))];
+    const res = await Promise.all(roots.map(r => r.requestPermission({ mode: 'readwrite' }).then(p => [r, p], () => [r, 'denied'])));
+    granted = new Set(res.filter(x => x[1] === 'granted').map(x => x[0]));
+  }
+  const tally = { written: 0, booth: 0, busy: 0, failed: 0 }, why = {};
+  const inDeck = it => [decks.A, decks.B].some(d => d.lp && d.lp.current() === it);
+  let n = 0;
+  for (const it of tagItems) {
+    n++; note.textContent = (write ? 'Writing ' : 'Updating ') + n + '/' + tagItems.length + '…';
+    let how = 'booth', reason = '', boothOnly = Object.assign({}, ch);
+    if (write) {
+      if (!it.fh || !it.root) reason = 'file was added without folder access';
+      else if (!granted.has(it.root)) reason = 'write permission not given';
+      else if (inDeck(it) || (PV.item === it && PV.playing())) { tally.busy++; continue; }
+      else {
+        try { const r = await writeTagsToFile(it, ch); how = 'written'; boothOnly = {}; r.extra.forEach(k => { boothOnly[k] = ch[k]; }); }
+        catch (e) { reason = e && e.message ? e.message : 'unknown error'; if (!/cannot hold|no tag area/.test(reason)) tally.failed++; }
+      }
+    }
+    if (Object.keys(boothOnly).length) {
+      const k = trackKey(it); tover[k] = Object.assign(tover[k] || {}, boothOnly);
+      if ('grouping' in boothOnly) delete gover[k];
+      applyOverride(it); if (how === 'booth' && reason) why[reason] = (why[reason] || 0) + 1;
+    }
+    if (how === 'written') tally.written++; else tally.booth++;
+  }
+  saveTover(); saveGover(); flushCache(); renderLib(); updateSelUi(); remotePushLib();
+  const bits = [];
+  if (tally.written) bits.push(tally.written + ' saved into the file tags');
+  if (tally.booth) bits.push(tally.booth + ' saved in Booth only' + (Object.keys(why).length ? ' (' + Object.entries(why).map(([k, v]) => v + ': ' + k).join('; ') + ')' : ''));
+  if (tally.busy) bits.push(tally.busy + ' skipped because they are loaded on a deck or previewing');
+  note.textContent = (bits.join(', ') || 'Nothing changed') + '.';
+  toast(bits.length ? 'Done. ' + bits[0] + '.' : 'Nothing changed.');
+  if (next && tagItems.length === 1 && !tally.busy) tagStep(1); else if (tagItems.length === 1) { const keep = note.textContent; tagFill(); note.textContent = keep; }
+}
+$('#tagOpen').addEventListener('click', () => openTagEditor(lib.filter(x => libSel.has(x.id))));
+$('#tagClose').addEventListener('click', () => { $('#tagPanel').hidden = true; });
+$('#tagPrev').addEventListener('click', () => tagStep(-1));
+$('#tagNext').addEventListener('click', () => tagStep(1));
+$('#tagSave').addEventListener('click', () => tagSave(false));
+$('#tagSaveNext').addEventListener('click', () => tagSave(true));
+if (!window.showDirectoryPicker) { $('#tagWrite').checked = false; $('#tagWrite').disabled = true; $('#tagWrite').parentElement.title = 'Writing into files needs Chrome, Edge or the Windows app, with a folder opened by "Open folder and remember".'; }
 
 /* ---------- duplicate finder ---------- */
 {
