@@ -81,6 +81,9 @@ input[type=text],input[type=number],input[type=password],select{background:var(-
 .libwrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:8px;align-items:start;min-width:0}
 .libwrap>.crate{margin:0;min-width:0}
 .libwrap>.slist{display:grid;gap:10px;align-content:start;position:sticky;top:8px}
+#slItems .slmeta{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:8px;font-size:12px;color:var(--dim);align-items:center}
+#slItems .slmeta>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#slItems .slg{border:1px solid var(--line);border-radius:3px;padding:1px 7px;color:var(--ui);max-width:120px}#slItems .slg.none{color:var(--dim);opacity:.6}
 #slItems{max-height:min(52vh,560px);min-height:280px;overflow:auto;align-content:start;scrollbar-gutter:stable}
 @media (max-width:1000px){.libwrap{grid-template-columns:minmax(0,1fr)}.libwrap>.slist{position:static}#slItems{min-height:0;max-height:300px}}
 @media (max-width:1100px){.shell{grid-template-columns:minmax(0,1fr)}.req{position:static;max-height:none}}
@@ -3688,7 +3691,7 @@ var sideList = store.get('booth.sidelist', []);
 const slSave = () => store.set('booth.sidelist', sideList);
 function slAdd(items) {
   let n = 0;
-  items.forEach(it => { const k = trackKey(it); if (!sideList.some(x => x.k === k)) { sideList.push({ k, t: labelOf(it) }); n++; } });
+  items.forEach(it => { const k = trackKey(it); if (!sideList.some(x => x.k === k)) { sideList.push({ k, t: labelOf(it), ti: it.title || it.name, ar: it.artist || '', g: it.grouping || '' }); n++; } });
   slSave(); renderSide();
   toast(n ? n + ' added to the side list.' : 'Already on the side list.');
   if (n && $('#shell').classList.contains('noreq')) reqShow(true);
@@ -3707,7 +3710,10 @@ function slDraw() {
   sideList.forEach((e, i) => {
     const it = byKey[e.k];
     const card = document.createElement('div'); card.className = 'rq';
-    const t = document.createElement('div'); t.className = 'rqt'; t.textContent = it ? labelOf(it) : e.t; card.append(t);
+    const t = document.createElement('div'); t.className = 'rqt'; t.textContent = it ? (it.title || it.name) : (e.ti || e.t); card.append(t);
+    { const ar = it ? it.artist : e.ar, g = it ? it.grouping : e.g; if (it) { e.ti = it.title || it.name; e.ar = it.artist || ''; e.g = it.grouping || ''; }
+      const m = document.createElement('div'); m.className = 'slmeta'; const a = document.createElement('span'); a.className = 'sla'; a.textContent = ar || '—';
+      const gg = document.createElement('span'); gg.className = 'slg'; gg.textContent = g || 'No grouping'; if (!g) gg.classList.add('none'); gg.title = 'Grouping'; m.append(a, gg); card.append(m); }
     if (!it) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'Not in the library right now. Reconnect or refresh your music folder.'; card.append(w); }
     else if (it.ghost) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'Folder not reconnected'; card.append(w); }
     const off = !it || it.ghost;
