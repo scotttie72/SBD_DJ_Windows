@@ -78,7 +78,7 @@ input[type=text],input[type=number],input[type=password],select{background:var(-
 .subp .add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}.subp .add input{min-width:0;width:100%}
 .subp .list{max-height:240px;overflow:auto}
 .autodj .checks{gap:6px 14px}
-.libwrap{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:8px;align-items:start;min-width:0}
+.libwrap{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:8px;align-items:start;min-width:0}
 .libwrap>.crate{margin:0;min-width:0}
 .libwrap>.slist{display:grid;gap:10px;align-content:start;position:sticky;top:8px}
 #slItems .slmeta{display:block;gap:8px;font-size:12px;color:var(--dim);align-items:center}
@@ -86,6 +86,12 @@ input[type=text],input[type=number],input[type=password],select{background:var(-
 #slItems .slg{border:1px solid var(--line);border-radius:3px;padding:1px 7px;color:var(--ui);display:inline-block;max-width:100%;box-sizing:border-box}#slItems .slg.none{color:var(--dim);opacity:.6}
 #slItems{max-height:min(52vh,560px);min-height:280px;overflow:auto;align-content:start;scrollbar-gutter:stable}
 @media (max-width:1000px){.libwrap{grid-template-columns:minmax(0,1fr)}.libwrap>.slist{position:static}#slItems{min-height:0;max-height:300px}}
+.libwrap>#libPanel{grid-column:1;grid-row:1}
+.libwrap>.autodj{grid-column:1;grid-row:2;margin:0;min-width:0}
+.libwrap>.slist{grid-column:2;grid-row:1/3}
+.libwrap .autodj .add{max-width:640px}
+.libwrap>.slist #slItems{max-height:min(80vh,900px)}
+@media (max-width:1000px){.libwrap>#libPanel,.libwrap>.autodj,.libwrap>.slist{grid-column:1;grid-row:auto}.libwrap>.slist #slItems{max-height:300px}}
 @media (max-width:1100px){.shell{grid-template-columns:minmax(0,1fr)}.req{position:static;max-height:none}}
 .console{display:grid;grid-template-columns:minmax(0,1fr) 230px minmax(0,1fr);gap:16px;align-items:start}
 @media (max-width:980px){.console{grid-template-columns:minmax(0,1fr)}}
@@ -335,12 +341,12 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
 #slItems .rqb button:nth-child(3){color:var(--deck-b);border-color:#6a4318}
 .libwrap>.slist{width:auto}
 #slItems .rqb{grid-column:2}#slItems .sln{grid-row:1}
-.req .autodj{background:linear-gradient(#15171c,#101115);border:1px solid var(--line);border-radius:4px;padding:10px;margin-top:10px}
-.req .autodj h2{font-size:10px;letter-spacing:.22em;color:var(--ui);border-bottom:1px solid var(--line);padding-bottom:6px;margin:0}
-.req .autodj .checks{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
-.req .autodj .checks label{font-size:12px;color:#cfd5df}
-.req .autodj #adjToggle{background:linear-gradient(var(--ui),#1c6fc0);color:#06080b;border-color:var(--ui);font-weight:700}
-.req .autodj #adjStatus{background:#0b0c0f;border:1px solid #1d2027;border-radius:3px;padding:6px 8px;font-size:11px;min-height:0}
+.libwrap .autodj{background:linear-gradient(#15171c,#101115);border:1px solid var(--line);border-radius:4px;padding:10px;margin-top:10px}
+.libwrap .autodj h2{font-size:10px;letter-spacing:.22em;color:var(--ui);border-bottom:1px solid var(--line);padding-bottom:6px;margin:0}
+.libwrap .autodj .checks{display:flex;flex-wrap:wrap;gap:6px 18px}
+.libwrap .autodj .checks label{font-size:12px;color:#cfd5df}
+.libwrap .autodj #adjToggle{background:linear-gradient(var(--ui),#1c6fc0);color:#06080b;border-color:var(--ui);font-weight:700}
+.libwrap .autodj #adjStatus{background:#0b0c0f;border:1px solid #1d2027;border-radius:3px;padding:6px 8px;font-size:11px;min-height:0}
 #adjQueue{max-height:300px;overflow:auto;scrollbar-gutter:stable}
 #adjQueue .item{display:grid;grid-template-columns:24px minmax(0,1fr) auto auto auto auto;gap:6px;align-items:center;padding:4px 6px 4px 4px}
 #adjQueue .item .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
@@ -508,6 +514,27 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
     <div class="rqlist" id="slItems"></div>
     <div class="row"><button id="slToAuto" title="Put the whole side list into the Auto DJ queue. It starts when you press Start auto DJ.">Load into Auto DJ</button><button id="slClear">Clear list</button></div>
   </section>
+  <section class="crate autodj" aria-label="Auto DJ">
+    <h2>Auto DJ</h2>
+    <div class="add">
+      <input type="text" id="adjInput" placeholder="Paste a playlist link (YouTube or YouTube Music)" aria-label="Playlist link">
+      <button id="adjLoad">Load</button>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="adjShuffle"> Shuffle on load</label>
+      <label><input type="checkbox" id="adjRepeat"> Repeat playlist</label>
+      <label title="Local files with a key tag and a detected BPM: pick the next track that fits the key and tempo"><input type="checkbox" id="adjSmart"> Smart order (key and tempo)</label>
+      <label title="Start the mix on a 16-beat phrase boundary of the playing track"><input type="checkbox" id="adjPhrase" checked> Mix on the phrase</label>
+      <label title="Start the next local track where the music starts"><input type="checkbox" id="adjIntro" checked> Skip silent intros</label>
+    </div>
+    <div class="row">
+      <button id="adjToggle">Start auto DJ</button>
+      <button id="adjSkip">Skip to next</button>
+      <button id="adjClear" title="Stop Auto DJ, empty the queue, pause both decks and reset the crossfader.">Clear Auto DJ</button>
+    </div>
+    <div class="status mono" id="adjStatus">Idle. The fade length comes from the mixer.</div>
+    <div class="list" id="adjQueue"></div>
+  </section>
   </div>
   <section class="crate tools" id="tools" aria-label="Settings and tools">
     <div class="tabs" id="toolTabs" role="tablist"></div>
@@ -662,27 +689,6 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
     <textarea id="nsrPaste" rows="4" placeholder="Paste requests here, one per line (song and artist)" aria-label="Paste song requests"></textarea>
     <div class="row"><button id="nsrAdd">Add pasted requests</button></div>
   </div>
-  <section class="subp autodj" aria-label="Auto DJ">
-    <h2>Auto DJ</h2>
-    <div class="add">
-      <input type="text" id="adjInput" placeholder="Paste a playlist link (YouTube or YouTube Music)" aria-label="Playlist link">
-      <button id="adjLoad">Load</button>
-    </div>
-    <div class="checks">
-      <label><input type="checkbox" id="adjShuffle"> Shuffle on load</label>
-      <label><input type="checkbox" id="adjRepeat"> Repeat playlist</label>
-      <label title="Local files with a key tag and a detected BPM: pick the next track that fits the key and tempo"><input type="checkbox" id="adjSmart"> Smart order (key and tempo)</label>
-      <label title="Start the mix on a 16-beat phrase boundary of the playing track"><input type="checkbox" id="adjPhrase" checked> Mix on the phrase</label>
-      <label title="Start the next local track where the music starts"><input type="checkbox" id="adjIntro" checked> Skip silent intros</label>
-    </div>
-    <div class="row">
-      <button id="adjToggle">Start auto DJ</button>
-      <button id="adjSkip">Skip to next</button>
-      <button id="adjClear" title="Stop Auto DJ, empty the queue, pause both decks and reset the crossfader.">Clear Auto DJ</button>
-    </div>
-    <div class="status mono" id="adjStatus">Idle. The fade length comes from the mixer.</div>
-    <div class="list" id="adjQueue"></div>
-  </section>
 </aside>
 </div>
 <div class="toast" id="toast" hidden></div>
