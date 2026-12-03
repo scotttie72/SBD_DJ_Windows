@@ -78,7 +78,7 @@ input[type=text],input[type=number],input[type=password],select{background:var(-
 .subp .add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}.subp .add input{min-width:0;width:100%}
 .subp .list{max-height:240px;overflow:auto}
 .autodj .checks{gap:6px 14px}
-.libwrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:8px;align-items:start;min-width:0}
+.libwrap{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:8px;align-items:start;min-width:0}
 .libwrap>.crate{margin:0;min-width:0}
 .libwrap>.slist{display:grid;gap:10px;align-content:start;position:sticky;top:8px}
 #slItems .slmeta{display:block;gap:8px;font-size:12px;color:var(--dim);align-items:center}
@@ -319,6 +319,35 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
 .deck .jog{width:128px;height:128px}
 .deck .hot button{padding:5px 0}
 @media (max-width:900px){.libtop{grid-template-columns:minmax(0,1fr) auto}.libtop select{grid-column:1/-1}.libbar .grpb{border-right:0;padding-right:0}}
+
+/* side list and Auto DJ: library-style rows */
+#slItems,#adjQueue{display:grid;gap:3px;align-content:start}
+#slItems .rq.sl{display:grid;grid-template-columns:24px minmax(0,1fr);gap:4px 8px;align-items:center;padding:5px 6px 5px 4px;background:#14161b;border:1px solid #1d2027;border-radius:3px}
+#slItems .rq.sl:hover{background:#1b1e25}
+#slItems .rq.sl.off{opacity:.6}
+.sln,#adjQueue .item .n{font-family:var(--font-num);font-size:11px;color:var(--dim);text-align:right;font-variant-numeric:tabular-nums}
+#slItems .slmain{min-width:0;display:grid;gap:2px}
+#slItems .rqt{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#slItems .rqw{font-size:11px;color:#c9a14a}
+#slItems .rqb{flex-wrap:nowrap;gap:3px}
+#slItems .rqb button{padding:3px 6px;min-width:24px;font-size:11px}
+#slItems .rqb button:nth-child(2){color:var(--deck-a);border-color:#1f4468}
+#slItems .rqb button:nth-child(3){color:var(--deck-b);border-color:#6a4318}
+.libwrap>.slist{width:auto}
+#slItems .rqb{grid-column:2}#slItems .sln{grid-row:1}
+.req .autodj{background:linear-gradient(#15171c,#101115);border:1px solid var(--line);border-radius:4px;padding:10px;margin-top:10px}
+.req .autodj h2{font-size:10px;letter-spacing:.22em;color:var(--ui);border-bottom:1px solid var(--line);padding-bottom:6px;margin:0}
+.req .autodj .checks{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+.req .autodj .checks label{font-size:12px;color:#cfd5df}
+.req .autodj #adjToggle{background:linear-gradient(var(--ui),#1c6fc0);color:#06080b;border-color:var(--ui);font-weight:700}
+.req .autodj #adjStatus{background:#0b0c0f;border:1px solid #1d2027;border-radius:3px;padding:6px 8px;font-size:11px;min-height:0}
+#adjQueue{max-height:300px;overflow:auto;scrollbar-gutter:stable}
+#adjQueue .item{display:grid;grid-template-columns:24px minmax(0,1fr) auto auto auto auto;gap:6px;align-items:center;padding:4px 6px 4px 4px}
+#adjQueue .item .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+#adjQueue .item .qb{padding:2px 6px;min-width:24px;font-size:10px}
+#adjQueue .item.now{background:#14202d;border-left:3px solid var(--deck-a)}
+#adjQueue .item .tagn{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--deck-b)}
+#adjQueue .item.now .tagn{color:var(--deck-a)}
 </style>
 </head>
 <body>
@@ -3649,21 +3678,21 @@ function slDraw() {
   const btn = (t, title, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.title = title; b.setAttribute('aria-label', title); if (dis) b.disabled = true; b.onclick = fn; return b; };
   sideList.forEach((e, i) => {
     const it = byKey[e.k];
-    const card = document.createElement('div'); card.className = 'rq';
-    const t = document.createElement('div'); t.className = 'rqt'; t.textContent = it ? (it.title || it.name) : (e.ti || e.t); card.append(t);
+    const card = document.createElement('div'); card.className = 'rq sl'; const main = document.createElement('div'); main.className = 'slmain';
+    const t = document.createElement('div'); t.className = 'rqt'; t.textContent = it ? (it.title || it.name) : (e.ti || e.t); main.append(t);
     { const ar = it ? it.artist : e.ar, g = it ? it.grouping : e.g; if (it) { e.ti = it.title || it.name; e.ar = it.artist || ''; e.g = it.grouping || ''; }
-      const m = document.createElement('div'); m.className = 'slmeta';       const gg = document.createElement('span'); gg.className = 'slg'; gg.textContent = g || 'No grouping'; if (!g) gg.classList.add('none'); gg.title = 'Grouping'; m.append(gg); card.append(m); }
-    if (!it) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'Not in the library right now. Reconnect or refresh your music folder.'; card.append(w); }
-    else if (it.ghost) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'Folder not reconnected'; card.append(w); }
+      const m = document.createElement('div'); m.className = 'slmeta';       const gg = document.createElement('span'); gg.className = 'slg'; gg.textContent = g || 'No grouping'; if (!g) gg.classList.add('none'); gg.title = 'Grouping'; m.append(gg); main.append(m); }
+    if (!it) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'Not in the library. Reconnect or refresh your folder.'; main.append(w); }
+    else if (it.ghost) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'Folder not reconnected'; main.append(w); }
     const off = !it || it.ghost;
     const bar = document.createElement('div'); bar.className = 'rqb';
     { const pb = btn('▶', 'Preview in your headphones', () => PV.play(it), off); if (it) { pb.className = 'pv'; pb.dataset.id = it.id; pvMark(pb, it); } bar.append(pb); }
     bar.append(btn('A', 'Load on deck A', () => loadRef(decks.A, { id: it.id }), off), btn('B', 'Load on deck B', () => loadRef(decks.B, { id: it.id }), off),
-      btn('Queue', 'Add to the Auto DJ queue', () => appendQueue([it.id]), off),
+      btn('+DJ', 'Add to the Auto DJ queue', () => appendQueue([it.id]), off),
       btn('↑', 'Move up', () => { [sideList[i - 1], sideList[i]] = [sideList[i], sideList[i - 1]]; slSave(); slDraw(); }, i === 0),
       btn('↓', 'Move down', () => { [sideList[i + 1], sideList[i]] = [sideList[i], sideList[i + 1]]; slSave(); slDraw(); }, i === sideList.length - 1),
       btn('×', 'Remove from the side list', () => { sideList.splice(i, 1); slSave(); slDraw(); }));
-    card.append(bar); frag.append(card);
+    const nn = document.createElement('span'); nn.className = 'sln'; nn.textContent = String(i + 1); card.append(nn, main, bar); if (off) card.classList.add('off'); frag.append(card);
   });
   box.replaceChildren(frag);
 }
