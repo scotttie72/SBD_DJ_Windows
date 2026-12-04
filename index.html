@@ -554,6 +554,7 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
       <button id="crSaveQ" title="Save the Auto DJ queue as a crate">Save queue</button>
       <button id="crSaveL" title="Save the ticked tracks, or everything shown if none are ticked, as a new crate">Save as crate</button>
       <button id="crLoad">Load to Auto DJ</button>
+      <button id="crSide" title="Add this crate's local tracks to the end of the side list">Load to side list</button>
       <button id="crDel">Delete</button>
     </div>
     </details>
@@ -3381,6 +3382,19 @@ $('#crLoad').addEventListener('click', () => {
   });
   if (!ids.length) return toast('None of that crate’s files are in the library. Open or reconnect the folder first.');
   autoFrom(ids); if (miss) toast(miss + ' local tracks from that crate are not in the library right now.');
+});
+$('#crSide').addEventListener('click', () => {
+  const n = $('#crSel').value; if (!n || !crates[n]) return toast('Pick a crate first.');
+  const byKey = {}, byName = {}; lib.forEach(it => { byKey[trackKey(it)] = it; byName[normStem(it.path.split('/').pop() || '')] = it; });
+  let miss = 0, yt = 0; const items = [];
+  crates[n].forEach(r => {
+    if (r.startsWith('L|')) { const it = byKey[r.slice(2)]; if (it) items.push(it); else miss++; }
+    else if (r.startsWith('N|')) { const it = byName[normStem(r.slice(2))]; if (it) items.push(it); else miss++; }
+    else if (libById[r]) items.push(libById[r]); else yt++;
+  });
+  if (!items.length) return toast(yt && !miss ? 'That crate only has YouTube tracks. The side list holds tracks from your library.' : 'None of that crate’s files are in the library. Open or reconnect the folder first.');
+  slAdd(items);
+  if (miss || yt) setTimeout(() => toast([miss && miss + ' not in the library right now', yt && yt + ' YouTube skipped'].filter(Boolean).join(', ') + '.'), 1800);
 });
 renderCrateSel();
 
