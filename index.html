@@ -562,6 +562,7 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
       <div class="row">
       <button id="m3uBtn" title="Import an .m3u or .m3u8 playlist as a crate. Open your music folder first so Booth can find the files.">Import M3U</button>
       <input type="file" id="m3uFile" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain" hidden>
+      <button id="libReread" title="Read the tags (title, artist, grouping and so on) from the files again, ignoring what Booth saved earlier">Re-read tags</button>
       <button id="libAnalyze" title="Detect the BPM of every track so you can group by tempo">Analyze BPM</button>
         <label class="chk" title="While no deck is playing, Booth quietly works out the BPM, key and loudness of tracks that do not have them yet."><input type="checkbox" id="autoAn"> Analyze in the background</label>
         <label class="chk" title="Rescan quietly when you come back to Booth (at most every two minutes)"><input type="checkbox" id="libAutoRefresh"> Auto-refresh</label>
@@ -2292,6 +2293,11 @@ async function id3v2(f) {
     if (sz <= 0 || pos + hl + sz > end) break;
     const key = ID3MAP[ascii(fh, 0, il)];
     if (key && sz < 4096) out[key] = id3Text(await get(pos + hl, sz));
+    else if (ascii(fh, 0, il) === 'TXXX' && sz < 4096) {
+      const raw = await get(pos + hl, sz), enc = raw[0], label = enc === 1 ? (raw[1] === 0xFE ? 'utf-16be' : 'utf-16le') : enc === 2 ? 'utf-16be' : enc === 3 ? 'utf-8' : 'windows-1252';
+      const parts = new TextDecoder(label).decode(raw.subarray(1)).replace(/\uFEFF/g, '').split('\0');
+      if (parts[0] && parts[0].trim().toLowerCase() === 'grouping' && parts[1] && !out.grouping) out.grouping = firstStr(parts[1]);
+    }
     pos += hl + sz;
   }
   return out;
@@ -2403,13 +2409,13 @@ async function readTags(file) {
   return clean;
 }
 const TAGKEYS = ['title', 'artist', 'albumArtist', 'album', 'genre', 'year', 'grouping', 'tagBpm', 'key', 'track'];
-let tagQueue = [], tagBusy = 0, tagDone = 0, tagTotal = 0;
+let tagQueue = [], tagBusy = 0, tagDone = 0, tagTotal = 0, tagEmpty = 0;
 function queueTags(items) { items = items.filter(x => !x.ghost); if (!items.length) return; tagQueue.push(...items); tagTotal += items.length; pumpTags(); }
 function pumpTags() {
   while (tagBusy < 12 && tagQueue.length) {
     const it = tagQueue.shift(); tagBusy++;
     readTags(it.file).then(t => {
-      it._t = t; cachePut(it);
+      it._t = t; if (Object.keys(t).length) cachePut(it); else tagEmpty++;
       TAGKEYS.forEach(k => { delete it[k]; });
       Object.assign(it, t); applyOverride(it);
       if (!it.artist) { const m = it.name.match(/^(.+?)\s+-\s+(.+)$/); if (m) { it.artist = m[1].trim(); it.title = it.title || m[2].trim(); } }
@@ -2417,7 +2423,7 @@ function pumpTags() {
     }).catch(() => {}).finally(() => {
       tagBusy--; tagDone++;
       if (!tagQueue.length && !tagBusy) {
-        $('#libStatus').textContent = lib.length + ' tracks in the library. Tags read (' + lib.filter(x => x.artist || x.album || x.genre).length + ' have tags).';
+        $('#libStatus').textContent = lib.length + ' tracks in the library. Tags read (' + lib.filter(x => x.artist || x.album || x.genre || x.grouping).length + ' have tags' + (tagEmpty ? ', ' + tagEmpty + ' had none or could not be read. Try Re-read tags under More library tools' : '') + ').'; tagEmpty = 0;
         tagDone = tagTotal = 0; flushCache(); renderLib();
       } else {
         const now = performance.now();
@@ -2527,7 +2533,7 @@ async function restoreLibrary() {
     return { id, ghost: true, file: { size: e.s, lastModified: e.m, name: base }, path: e.p, name: base.replace(/\.[^.]+$/, ''), folder: parts.slice(0, -1).join('/') };
   });
   let hits = []; try { hits = await idb.getMany(items.map(tagKey)); } catch (e) {}
-  items.forEach((it, i) => { const v = hits[i]; if (v && v.t) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; it.bpm = v.bpm; it.introAt = v.introAt; } if (v.lufs !== undefined) { it.lufs = v.lufs; it.pk = v.pk; } if (v.kd && !it.key) { it.key = v.kd; it.keyDet = true; } } else { applyTags(it, {}); } lib.push(it); libById[it.id] = it; });
+  items.forEach((it, i) => { const v = hits[i]; if (v && v.t && Object.keys(v.t).length) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; it.bpm = v.bpm; it.introAt = v.introAt; } if (v.lufs !== undefined) { it.lufs = v.lufs; it.pk = v.pk; } if (v.kd && !it.key) { it.key = v.kd; it.keyDet = true; } } else { applyTags(it, {}); } lib.push(it); libById[it.id] = it; });
   lib.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
   $('#libStatus').textContent = lib.length + ' tracks loaded from your saved library. They play once your folder is reconnected.';
   renderLib();
@@ -2857,6 +2863,11 @@ $('#selCrate').addEventListener('click', () => {
 });
 $('#libGrouping').addEventListener('change', renderLib);
 $('#libYear').addEventListener('change', renderLib);
+$('#libReread').addEventListener('click', () => {
+  const items = lib.filter(x => !x.ghost && x.file); if (!items.length) return toast('Open your music folder first.');
+  if (items.length > 2000 && !confirm('Re-read the tags of ' + items.length + ' files? This can take a while.')) return;
+  tagQueue = []; tagTotal = tagDone = 0; items.forEach(it => { it._t = null; }); queueTags(items); toast('Re-reading tags from ' + items.length + ' files…');
+});
 $('#libClear').addEventListener('click', () => { libSel.clear(); tagQueue = []; lib.length = 0; Object.keys(libById).forEach(k => delete libById[k]); $('#libStatus').textContent = 'Library cleared.'; renderLib(); saveIndex(true); });
 $('#libAuto').addEventListener('click', () => {
   const ids = libTargets();
