@@ -1,4 +1,10 @@
-const { app, BrowserWindow, session, shell } = require('electron');
+const { app, BrowserWindow, session, shell, powerSaveBlocker } = require('electron');
+// Keep the music steady: do not slow the window when it is covered or in the background, and do not let Windows sleep while Booth is open.
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+let psb = null;
 const path = require('path');
 const { startServer } = require('./server');
 const { createHub } = require('./remote');
@@ -43,5 +49,5 @@ async function createWindow() {
 }
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-app.whenReady().then(createWindow);
+app.whenReady().then(() => { try { psb = powerSaveBlocker.start('prevent-app-suspension'); } catch (e) {} createWindow(); });
 app.on('window-all-closed', () => { if (hub) hub.close(); if (server) server.close(); app.quit(); });

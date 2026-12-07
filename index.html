@@ -381,6 +381,13 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
 @keyframes nbblink{50%{opacity:.45}}
 @media (max-width:700px){.nowbar{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.nb.low .nbm{animation:none}}
+
+/* drag and drop */
+#libList .item[draggable=true],#slItems .rq[draggable=true],#adjQueue .item[draggable=true]{cursor:grab}
+#adjQueue .item.dropb{box-shadow:0 -2px 0 0 var(--ui)}
+#adjQueue .item.dropa{box-shadow:0 2px 0 0 var(--ui)}
+#adjQueue.dropt{outline:2px dashed var(--ui);outline-offset:-2px}
+body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
 /* video screens off: keep the player alive as a 2px dot so the music keeps playing */
 .deck{position:relative}
 .novid .screen:not([hidden]){position:absolute;right:0;bottom:0;width:2px;height:2px;min-height:0;max-height:none;aspect-ratio:auto;overflow:hidden;opacity:.02;pointer-events:none;border:0}
@@ -1249,15 +1256,28 @@ $('#fadeSecs').addEventListener('change', e => { mix.fadeSecs = +e.target.value;
 { const fs = store.get('booth.fadesecs', 8), sel = $('#fadeSecs'); if ([...sel.options].some(o => +o.value === fs)) { sel.value = String(fs); mix.fadeSecs = fs; } }
 function setXf(x) { mix.xf = Math.min(1, Math.max(0, x)); $('#xf').value = Math.round(mix.xf * 1000); fadeLabel(); applyVol(); }
 function fadeLabel() { $('#autoFade').textContent = mix.xf < 0.5 ? 'Fade to B' : 'Fade to A'; }
-let fadeTimer = 0;
+/* Keep the mix running when the window is hidden or covered. Browsers slow normal timers to about one tick a second in
+   a hidden tab, so a small worker keeps time and runs the critical ticks (deck clock, Auto DJ, crossfades). */
+const tickers = [];
+function every(fn, ms) { const t = { fn, ms, last: 0 }; tickers.push(t); setInterval(() => { t.last = performance.now(); fn(); }, ms); }
+try {
+  const hbw = new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},100)'], { type: 'text/javascript' })));
+  hbw.onmessage = () => {
+    if (!document.hidden) return; const now = performance.now();
+    tickers.forEach(t => { if (now - t.last >= t.ms - 5) { t.last = now; try { t.fn(); } catch (e) {} } });
+    if (fadeStep) try { fadeStep(); } catch (e) {}
+  };
+} catch (e) {}
+let fadeTimer = 0, fadeStep = null;
 function fade(to, secs, done) {
   clearInterval(fadeTimer);
   const from = mix.xf, t0 = performance.now();
-  fadeTimer = setInterval(() => {
+  fadeStep = () => {
     const p = Math.min(1, (performance.now() - t0) / (secs * 1000));
     setXf(from + (to - from) * p);
-    if (p >= 1) { clearInterval(fadeTimer); if (done) done(); }
-  }, 50);
+    if (p >= 1) { clearInterval(fadeTimer); fadeStep = null; if (done) done(); }
+  };
+  fadeTimer = setInterval(fadeStep, 50);
 }
 function autoFade() { fade(mix.xf < 0.5 ? 1 : 0, mix.fadeSecs); }
 $('#autoFade').addEventListener('click', autoFade);
@@ -1298,6 +1318,15 @@ $('#crateClear').addEventListener('click', e => {
 });
 $('#crateInput').addEventListener('keydown', e => { if (e.key === 'Enter') crateAddFromInput(); });
 
+/* audio watchdog: resume the audio engine if the system suspends it, and tell the system music is playing */
+setInterval(() => {
+  const on = bgDeckBusy();
+  try { if (on && AE.ctx && AE.ctx.state !== 'running') AE.ctx.resume().catch(() => {}); } catch (e) {}
+  try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = on ? 'playing' : 'paused'; } catch (e) {}
+}, 2000);
+try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: 'Booth', artist: 'DJ console' }); } catch (e) {}
+document.addEventListener('visibilitychange', () => { try { if (AE.ctx && AE.ctx.state === 'suspended' && bgDeckBusy()) AE.ctx.resume().catch(() => {}); } catch (e) {} });
+
 /* now playing bar */
 setInterval(() => {
   for (const id of ['A', 'B']) {
@@ -1320,7 +1349,7 @@ setInterval(() => {
 /* keyboard shortcuts: see the Keyboard panel (customizable) */
 
 /* ---------- main loop ---------- */
-setInterval(() => {
+every(() => {
   for (const id of ['A', 'B']) {
     const d = decks[id]; if (!d || !d.ready) continue;
     const p = d.player;
@@ -1554,7 +1583,7 @@ function renderQueue() {
   el.innerHTML = '';
   { const h = document.createElement('div'); h.className = 'qhead'; ['#', 'Title', 'Artist', 'Length', 'BPM', 'Key', 'Grouping', 'Year', 'Plays', '', '', '', ''].forEach((x, j) => { const e = document.createElement('span'); e.textContent = x; if ([3, 4, 7, 8].includes(j)) e.className = 'num'; h.append(e); }); el.append(h); }
   auto.queue.forEach((id, i) => {
-    const row = document.createElement('div'); row.className = 'item mono';
+    const row = document.createElement('div'); row.className = 'item mono'; row.dataset.qi = i; row.draggable = true; row.dataset.qi = i; row.draggable = true;
     const n = document.createElement('span'); n.className = 'n'; n.textContent = String(i + 1);
     const li = libById[id];
     const t = document.createElement('div'); t.className = 't'; t.textContent = li ? titleOf(li) : titleFor(id);
@@ -1613,7 +1642,61 @@ $('#adjSkip').addEventListener('click', () => {
   if (auto.fading || !auto.preloaded) return toast('The next track is not ready yet.');
   startTransition();
 });
-setInterval(autoTick, 250);
+every(autoTick, 250);
+
+/* drag and drop into the Auto DJ queue (from the library, the side list, or inside the queue) */
+function queueInsert(ids, at) {
+  ids = dropGhosts(ids); if (!ids.length) return toast('Nothing to add.');
+  if (!auto.queue.length) { playlistReady(ids); return; }
+  if (auto.on && auto.fading) return toast('Wait for the mix to finish, then change the queue.');
+  const have = new Set(auto.queue), add = ids.filter((id, i) => !have.has(id) && ids.indexOf(id) === i);
+  if (!add.length) return toast('Those tracks are already in the queue. Drag them inside the queue to move them.');
+  const q = auto.queue, prev = auto.nextIdx >= 0 ? q[auto.nextIdx] : null; at = Math.max(0, Math.min(q.length, at));
+  q.splice(at, 0, ...add); queueRemap(k => (k >= at ? k + add.length : k)); queueFixNext(prev);
+  setStatus(add.length + ' added at position ' + (at + 1) + ' (' + q.length + ' in the queue).');
+}
+function queueReorder(from, to) {
+  const q = auto.queue; if (from < 0 || from >= q.length) return;
+  if (auto.on && auto.fading) return toast('Wait for the mix to finish, then change the queue.');
+  const dest = to > from ? to - 1 : to; if (dest === from || dest < 0) return;
+  const prev = auto.nextIdx >= 0 ? q[auto.nextIdx] : null, [x] = q.splice(from, 1); q.splice(dest, 0, x);
+  queueRemap(k => (k === from ? dest : from < dest ? (k > from && k <= dest ? k - 1 : k) : (k >= dest && k < from ? k + 1 : k)));
+  queueFixNext(prev);
+}
+const DND = 'application/x-booth';
+function dragIds(e) { try { const j = e.dataTransfer.getData(DND); return j ? JSON.parse(j) : null; } catch (x) { return null; } }
+function dragStartIds(e, ids, label) {
+  e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData(DND, JSON.stringify(ids)); e.dataTransfer.setData('text/plain', label);
+}
+document.addEventListener('dragstart', e => {
+  const lr = e.target.closest && e.target.closest('#libList .item[data-id]');
+  if (lr) {
+    const id = lr.dataset.id, ids = libSel.has(id) && libSel.size > 1 ? lib.filter(x => libSel.has(x.id)).map(x => x.id) : [id];
+    dragStartIds(e, { ids }, ids.length > 1 ? ids.length + ' tracks' : labelOf(libById[id])); document.body.classList.add('dragging'); return;
+  }
+  const sr = e.target.closest && e.target.closest('#slItems .rq.sl[data-k]');
+  if (sr) { const it = lib.find(x => !x.ghost && trackKey(x) === sr.dataset.k); if (!it) { e.preventDefault(); return; } dragStartIds(e, { ids: [it.id] }, labelOf(it)); document.body.classList.add('dragging'); return; }
+  const qr = e.target.closest && e.target.closest('#adjQueue .item[data-qi]');
+  if (qr) { dragStartIds(e, { from: +qr.dataset.qi }, 'queue item'); document.body.classList.add('dragging'); }
+});
+document.addEventListener('dragend', () => { document.body.classList.remove('dragging'); qClearMark(); });
+function qClearMark() { document.querySelectorAll('#adjQueue .dropb,#adjQueue .dropa').forEach(r => r.classList.remove('dropb', 'dropa')); $('#adjQueue').classList.remove('dropt'); }
+function qDropIndex(e) {
+  const rows = [...document.querySelectorAll('#adjQueue .item[data-qi]')];
+  for (const r of rows) { const b = r.getBoundingClientRect(); if (e.clientY < b.top + b.height / 2) return { i: +r.dataset.qi, row: r, after: false }; }
+  return { i: rows.length, row: rows[rows.length - 1], after: true };
+}
+const qEl = $('#adjQueue');
+qEl.addEventListener('dragover', e => {
+  if (!Array.from(e.dataTransfer.types || []).includes(DND)) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; qClearMark();
+  const d = qDropIndex(e); if (d.row) d.row.classList.add(d.after ? 'dropa' : 'dropb'); else qEl.classList.add('dropt');
+});
+qEl.addEventListener('dragleave', e => { if (!qEl.contains(e.relatedTarget)) qClearMark(); });
+qEl.addEventListener('drop', e => {
+  const p = dragIds(e); if (!p) return; e.preventDefault(); const d = qDropIndex(e); qClearMark(); document.body.classList.remove('dragging');
+  if (p.from != null) queueReorder(p.from, d.i); else if (p.ids) queueInsert(p.ids, d.i);
+});
 renderQueue();
 
 /* ---------- controllers: game pad + MIDI ---------- */
@@ -2412,7 +2495,7 @@ const TAGKEYS = ['title', 'artist', 'albumArtist', 'album', 'genre', 'year', 'gr
 let tagQueue = [], tagBusy = 0, tagDone = 0, tagTotal = 0, tagEmpty = 0;
 function queueTags(items) { items = items.filter(x => !x.ghost); if (!items.length) return; tagQueue.push(...items); tagTotal += items.length; pumpTags(); }
 function pumpTags() {
-  while (tagBusy < 12 && tagQueue.length) {
+  while (tagBusy < (bgDeckBusy() ? 1 : 12) && tagQueue.length) {
     const it = tagQueue.shift(); tagBusy++;
     readTags(it.file).then(t => {
       it._t = t; if (Object.keys(t).length) cachePut(it); else tagEmpty++;
@@ -2428,7 +2511,7 @@ function pumpTags() {
       } else {
         const now = performance.now();
         if (now - (pumpTags.last || 0) > 1500) { pumpTags.last = now; $('#libStatus').textContent = 'Reading tags ' + tagDone + '/' + tagTotal + '…'; renderLib(); }
-        pumpTags();
+        if (bgDeckBusy()) setTimeout(pumpTags, 120); else pumpTags();
       }
     });
   }
@@ -2682,6 +2765,7 @@ function drawHead() {
 let durBusy = 0, durTimer = 0;
 function durSoon() { clearTimeout(durTimer); durTimer = setTimeout(durKick, 600); }
 function durKick() {
+  if (bgDeckBusy()) { if (!durKick.w) durKick.w = setTimeout(() => { durKick.w = 0; durKick(); }, 6000); return; }
   while (durBusy < 3) {
     const it = lib.find(x => x.dur === undefined && !x.ghost && x.file instanceof Blob && !x._durTry);
     if (!it) { if (!durBusy && durDirty) { durDirty = false; if (libSort && libSort.k === 'len') renderLib(); } return; }
@@ -2715,7 +2799,7 @@ function rowFor(it) {
     libAnchor = i; updateSelUi();
   };
   row.append(cb);
-  row.dataset.id = it.id;
+  row.dataset.id = it.id; row.draggable = true;
   const cell = (cls, txt, title) => { const e = document.createElement('div'); e.className = 'c ' + cls; e.textContent = txt; if (title) e.title = title; return e; };
   const t = document.createElement('div'); t.className = 't'; t.textContent = titleOf(it); t.title = it.path;
   const a = document.createElement('button'); a.textContent = 'A'; a.className = 'la'; a.onclick = () => loadRef(decks.A, { id: it.id });
@@ -3169,7 +3253,7 @@ async function refreshLibrary(ask, quiet) {
 $('#libRefresh').addEventListener('click', () => refreshLibrary(true, false));
 $('#libAutoRefresh').checked = store.get('booth.autorefresh', false);
 $('#libAutoRefresh').addEventListener('change', e => store.set('booth.autorefresh', e.target.checked));
-const autoRefreshNow = () => { if ($('#libAutoRefresh').checked && !document.hidden && Date.now() - lastRefresh > 120000) refreshLibrary(false, true); };
+const autoRefreshNow = () => { if ($('#libAutoRefresh').checked && !document.hidden && !bgDeckBusy() && Date.now() - lastRefresh > 120000) refreshLibrary(false, true); };
 addEventListener('focus', autoRefreshNow); document.addEventListener('visibilitychange', autoRefreshNow);
 
 /* ---------- grouping: set it on tracks and write it into the files' own tags (MP3, FLAC, M4A) ---------- */
@@ -3828,7 +3912,7 @@ function slDraw() {
   const btn = (t, title, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.title = title; b.setAttribute('aria-label', title); if (dis) b.disabled = true; b.onclick = fn; return b; };
   sideList.forEach((e, i) => {
     const it = byKey[e.k];
-    const card = document.createElement('div'); card.className = 'rq sl'; const main = document.createElement('div'); main.className = 'slmain';
+    const card = document.createElement('div'); card.className = 'rq sl'; card.dataset.k = e.k; card.draggable = true; const main = document.createElement('div'); main.className = 'slmain';
     const t = document.createElement('div'); t.className = 'rqt'; t.textContent = it ? (it.title || it.name) : (e.ti || e.t); main.append(t);
     { const ar = it ? it.artist : e.ar, g = it ? it.grouping : e.g; if (it) { e.ti = it.title || it.name; e.ar = it.artist || ''; e.g = it.grouping || ''; }
       const m = document.createElement('div'); m.className = 'slmeta';       const gg = document.createElement('span'); gg.className = 'slg'; gg.textContent = g || 'No grouping'; if (!g) gg.classList.add('none'); gg.title = 'Grouping'; m.append(gg); main.append(m); }
