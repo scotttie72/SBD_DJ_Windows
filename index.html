@@ -345,6 +345,7 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
 .libwrap .autodj h2{font-size:10px;letter-spacing:.22em;color:var(--ui);border-bottom:1px solid var(--line);padding-bottom:6px;margin:0}
 .libwrap .autodj .checks{display:flex;flex-wrap:wrap;gap:6px 18px}
 .libwrap .autodj .checks label{font-size:12px;color:#cfd5df}
+.libwrap .autodj #adjPause.on{background:#3a2a0c;border-color:#c9902f;color:#ffcf7a}
 .libwrap .autodj #adjToggle{background:linear-gradient(var(--ui),#1c6fc0);color:#06080b;border-color:var(--ui);font-weight:700}
 .libwrap .autodj #adjStatus{background:#0b0c0f;border:1px solid #1d2027;border-radius:3px;padding:6px 8px;font-size:11px;min-height:0}
 #adjQueue{max-height:300px;overflow:auto;scrollbar-gutter:stable}
@@ -621,6 +622,7 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
     </div>
     <div class="row">
       <button id="adjToggle">Start auto DJ</button>
+      <button id="adjPause" disabled title="Hold Auto DJ: the song that is playing carries on, but no new song starts or mixes in until you resume">Pause auto DJ</button>
       <button id="adjSkip">Skip to next</button>
       <button id="adjClear" title="Stop Auto DJ, empty the queue, pause both decks and reset the crossfader.">Clear Auto DJ</button>
     </div>
@@ -1391,7 +1393,7 @@ every(() => {
 
 /* ---------- auto DJ ---------- */
 const titles = store.get('booth.titles', {});
-const auto = { played: new Set(), timer: 0, on: false, queue: [], pos: -1, nextIdx: -1, active: 'A', fading: false, preloaded: false, skips: 0 };
+const auto = { paused: false, played: new Set(), timer: 0, on: false, queue: [], pos: -1, nextIdx: -1, active: 'A', fading: false, preloaded: false, skips: 0 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const setStatus = t => { $('#adjStatus').textContent = t; };
 const titleFor = id => (libById[id] && labelOf(libById[id])) || titles[id] || (crate.find(c => c.id === id) || {}).title || id;
@@ -1497,14 +1499,14 @@ function startAuto() {
   if (!auto.queue.length) return toast('Load a playlist first.');
   if (!auto.queue[0].startsWith('local:') && !(decks.A.ytReady && decks.B.ytReady)) return toast('Players are still starting.');
   clearInterval(fadeTimer);
-  auto.on = true; applyVol(); auto.active = 'A'; auto.pos = 0; auto.fading = false; auto.played = new Set([0]); clearTimeout(auto.timer); auto.timer = 0;
+  auto.paused = false; auto.on = true; applyVol(); auto.active = 'A'; auto.pos = 0; auto.fading = false; auto.played = new Set([0]); clearTimeout(auto.timer); auto.timer = 0;
   setXf(0);
   cueRef(decks.A, { id: auto.queue[0] }, true);
   preload(); updateAutoUI(); renderQueue();
 }
 function clearAuto() {
   const n = auto.queue.length, was = auto.on;
-  auto.on = false; applyVol(); clearTimeout(auto.timer); auto.timer = 0; auto.fading = false; auto.preloaded = false;
+  auto.paused = false; auto.on = false; applyVol(); clearTimeout(auto.timer); auto.timer = 0; auto.fading = false; auto.preloaded = false;
   auto.queue = []; auto.pos = -1; auto.nextIdx = -1; auto.played = new Set();
   clearInterval(fadeTimer);
   for (const id of ['A', 'B']) { const d = decks[id]; try { if (d && d.ready) d.player.pauseVideo(); } catch (e) {} }
@@ -1515,7 +1517,7 @@ function clearAuto() {
 }
 function stopAuto(msg) {
   if (!auto.on) return;
-  auto.on = false; applyVol(); updateAutoUI(); renderQueue();
+  auto.paused = false; auto.on = false; applyVol(); updateAutoUI(); renderQueue();
   setStatus('Auto DJ stopped. Decks keep playing.');
   if (msg) toast(msg);
 }
@@ -1523,7 +1525,16 @@ function updateAutoUI() {
   const b = $('#adjToggle');
   b.textContent = auto.on ? 'Stop auto DJ' : 'Start auto DJ';
   b.classList.toggle('on', auto.on);
+  const p = $('#adjPause'); p.disabled = !auto.on; p.textContent = auto.paused ? 'Resume auto DJ' : 'Pause auto DJ'; p.classList.toggle('on', auto.paused);
 }
+function autoPause(on) {
+  if (!auto.on) return;
+  auto.paused = on === undefined ? !auto.paused : !!on;
+  if (auto.paused) { clearTimeout(auto.timer); auto.timer = 0; setStatus('Auto DJ paused. The playing song carries on; nothing new starts until you resume.'); toast('Auto DJ paused.'); }
+  else { setStatus('Auto DJ resumed.'); toast('Auto DJ resumed.'); }
+  updateAutoUI(); renderQueue();
+}
+$('#adjPause').addEventListener('click', () => autoPause());
 function startTransition(secs) {
   if (auto.fading || !auto.on || !auto.preloaded) return;
   const from = decks[auto.active], to = otherDeck(auto.active);
@@ -1559,6 +1570,7 @@ function autoTick() {
   try { st = a.player.getPlayerState(); dur = a.player.getDuration() || 0; t = a.player.getCurrentTime() || 0; ost = o.ready ? o.player.getPlayerState() : -1; } catch (e) { return; }
   const left = Math.max(0, dur - t);
   const nextTitle = auto.nextIdx >= 0 ? titleFor(auto.queue[auto.nextIdx]) : 'end of playlist';
+  if (auto.paused) { setStatus('Auto DJ paused · Deck ' + auto.active + ' · ' + fmt(left) + ' left · next: ' + nextTitle); return; }
   setStatus('Deck ' + auto.active + ' · ' + fmt(left) + ' left · next: ' + nextTitle);
   if (a.repeat) { setStatus('Deck ' + a.id + ' is repeating. Auto DJ waits until you turn Repeat off.'); return; }
   if (auto.nextIdx < 0) { if (st === 0) stopAuto('Playlist finished.'); return; }
@@ -1592,6 +1604,7 @@ function renderQueue() {
     const tag = document.createElement('span'); tag.className = 'tagn';
     if (auto.on) {
       if (i === auto.pos) { row.classList.add('now'); tag.textContent = 'Deck ' + auto.active; }
+      else if (i === auto.nextIdx && auto.paused) tag.textContent = 'On hold';
       else if (i === auto.nextIdx) tag.textContent = 'Next';
       else if (auto.played.has(i)) row.classList.add('done');
     }
