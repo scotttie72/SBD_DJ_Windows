@@ -389,6 +389,9 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
 #adjQueue .item.dropa{box-shadow:0 2px 0 0 var(--ui)}
 #adjQueue.dropt{outline:2px dashed var(--ui);outline-offset:-2px}
 body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
+.profbox{display:grid;gap:6px;border:1px solid var(--line);border-radius:6px;padding:8px;margin:6px 0}
+.profbox h4{margin:0;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);font-weight:600}
+.profbox select,.profbox input[type=text]{min-width:0;flex:1}
 /* video screens off: keep the player alive as a 2px dot so the music keeps playing */
 .deck{position:relative}
 .novid .screen:not([hidden]){position:absolute;right:0;bottom:0;width:2px;height:2px;min-height:0;max-height:none;aspect-ratio:auto;overflow:hidden;opacity:.02;pointer-events:none;border:0}
@@ -700,6 +703,13 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
         <div class="row"><button id="midiConnect">Connect MIDI</button><button id="midiClear">Clear mappings</button></div>
         <div class="row"><button id="flx4">Load Pioneer DDJ-FLX4 mapping</button><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="tempoInv"> Flip tempo faders</label></div>
         <div class="row"><label style="display:flex;gap:6px;align-items:center;font-size:13px" title="Sends the same note back to the controller so button lights follow play, loop, hot cue and cue (headphone) state. Experimental: depends on the controller."><input type="checkbox" id="midiLed"> Light controller buttons (experimental)</label></div>
+        <div class="profbox">
+          <h4>Saved controller mappings</h4>
+          <div class="row"><select id="midiProf" aria-label="Saved controller mappings"></select><button id="midiProfLoad">Load</button><button id="midiProfDel">Delete</button></div>
+          <div class="row"><input id="midiProfName" type="text" placeholder="Name, e.g. DDJ-FLX4" maxlength="60" aria-label="Controller mapping name"><button id="midiProfSave">Save mappings</button></div>
+          <div class="row"><button id="midiProfExport">Export file</button><button id="midiProfImport">Import file</button><input type="file" id="midiProfFile" accept=".json,application/json" hidden></div>
+          <div class="status mono" id="midiProfNote">Nothing saved yet. Learn your controls, type a name and press Save. Once saved, further changes save automatically, and the mappings load by themselves whenever that controller is plugged in.</div>
+        </div>
         <div class="status mono" id="midiStatus">Not connected. Works in Chrome and Edge, and on Android over USB.</div>
         <p class="keys" style="margin:0">Press Learn beside a control, then move or press the matching knob, fader, pad or button on your controller. Mappings are saved in this browser. Faders may jump on first touch.</p>
         <div id="midiMap" class="midimap"></div>
@@ -1806,6 +1816,7 @@ function midiPorts() {
   for (const inp of midi.inputs.values()) { inp.onmidimessage = onMidi; names.push(inp.name); }
   $('#midiStatus').textContent = names.length ? 'Connected: ' + names.join(', ') : 'No MIDI device found. Plug it in.';
   ctlOn = !!names.length || !!pad.id; selectDeck(sel);
+  profAutoLoad(names); profFill(names);
 }
 async function midiConnect() {
   if (!navigator.requestMIDIAccess) return toast('This browser has no MIDI support. Use Chrome or Edge.');
@@ -1823,7 +1834,7 @@ function onMidi(e) {
     if (type === 'n' && v === 0) return;
     if (type === 'c' && v === 0 && ACT[learning].type === 't') return;
     for (const x of Object.keys(binds)) if (x === k || binds[x] === learning) delete binds[x];
-    binds[k] = learning; store.set('booth.midi', binds);
+    binds[k] = learning; persistBinds();
     toast(ACT[learning].group + ' ' + ACT[learning].label + ' is mapped to ' + kname(k));
     learning = null; renderMap(); return;
   }
@@ -1849,7 +1860,7 @@ function renderMap() {
   }
 }
 $('#midiConnect').addEventListener('click', midiConnect);
-$('#midiClear').addEventListener('click', () => { binds = {}; store.set('booth.midi', binds); learning = null; renderMap(); });
+$('#midiClear').addEventListener('click', () => { binds = {}; persistBinds(); learning = null; renderMap(); });
 
 /* Pioneer DDJ-FLX4 preset (messages from Pioneer's MIDI message list; channels are 0-based here) */
 function flx4Preset() {
@@ -1866,7 +1877,7 @@ function flx4Preset() {
     for (let i = 0; i < 4; i++) b['n' + pc + ':' + i] = 'hot' + k + i;
   });
   b['c6:31'] = 'xf';
-  binds = b; store.set('booth.midi', binds); learning = null; renderMap();
+  binds = b; persistBinds(); learning = null; renderMap();
   toast('DDJ-FLX4 mapping loaded. Move each fader once so Booth sees its position.');
 }
 $('#flx4').addEventListener('click', flx4Preset);
@@ -1896,6 +1907,69 @@ function ledSend(force) {
   }
 }
 setInterval(() => { if ($('#midiLed').checked) ledSend(); }, 120);
+/* saved controller mappings: one profile per controller, loaded automatically when it is plugged in */
+let profiles = store.get('booth.midi.profiles', {}), profActive = store.get('booth.midi.active', '');
+let profNames = [];
+const profSnap = () => ({ binds: JSON.parse(JSON.stringify(binds)), tempoInv: $('#tempoInv').checked, led: $('#midiLed').checked, saved: Date.now() });
+function profSave(name) { profiles[name] = profSnap(); store.set('booth.midi.profiles', profiles); profActive = name; store.set('booth.midi.active', name); }
+function persistBinds() { store.set('booth.midi', binds); if (profActive && profiles[profActive]) profSave(profActive); profFill(); }
+function profApply(name, quiet) {
+  const p = profiles[name]; if (!p) return false;
+  binds = JSON.parse(JSON.stringify(p.binds || {})); store.set('booth.midi', binds);
+  $('#tempoInv').checked = !!p.tempoInv; $('#midiLed').checked = !!p.led; store.set('booth.midi.led', !!p.led); ledLast = {};
+  profActive = name; store.set('booth.midi.active', name); learning = null; renderMap(); profFill();
+  if (!quiet) toast('Loaded the saved mappings "' + name + '".');
+  return true;
+}
+function profMatch(names) {
+  for (const n of names) { if (profiles[n]) return n; }
+  const low = Object.keys(profiles);
+  for (const n of names) { const hit = low.find(k => n.toLowerCase().includes(k.toLowerCase()) || k.toLowerCase().includes(n.toLowerCase())); if (hit) return hit; }
+  return '';
+}
+function profAutoLoad(names) {
+  profNames = names; if (!names.length) return;
+  const m = profMatch(names); if (m && m !== profActive) { profApply(m, true); toast('Controller recognised. Loaded your saved mappings "' + m + '".'); }
+}
+function profFill(names) {
+  if (names) profNames = names;
+  const sel = $('#midiProf'), keys = Object.keys(profiles).sort((a, b) => a.localeCompare(b));
+  sel.innerHTML = ''; if (!keys.length) { const o = document.createElement('option'); o.value = ''; o.textContent = 'No saved mappings'; sel.append(o); }
+  keys.forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = k + (k === profActive ? '  (in use)' : ''); if (k === profActive) o.selected = true; sel.append(o); });
+  $('#midiProfLoad').disabled = $('#midiProfDel').disabled = $('#midiProfExport').disabled = !keys.length;
+  const nm = $('#midiProfName'); if (!nm.value || nm.dataset.auto === '1') { nm.value = profActive || profNames[0] || ''; nm.dataset.auto = '1'; }
+  $('#midiProfNote').textContent = profActive ? 'In use: "' + profActive + '". Changes you make to the mappings save to it automatically.' : (keys.length ? 'No saved set is in use. Choose one and press Load, or save your current mappings under a name.' : 'Nothing saved yet. Learn your controls, type a name and press Save. Once saved, further changes save automatically, and the mappings load by themselves whenever that controller is plugged in.');
+}
+$('#midiProfName').addEventListener('input', e => { e.target.dataset.auto = '0'; });
+$('#midiProfSave').addEventListener('click', () => {
+  const n = $('#midiProfName').value.trim(); if (!n) return toast('Type a name for these mappings first.');
+  if (!Object.keys(binds).length) return toast('Nothing is mapped yet. Learn a control or load a preset first.');
+  if (profiles[n] && n !== profActive && !confirm('Replace the saved mappings "' + n + '" with the current ones?')) return;
+  profSave(n); profFill(); toast('Saved the mappings as "' + n + '".');
+});
+$('#midiProfLoad').addEventListener('click', () => { const n = $('#midiProf').value; if (n) profApply(n); });
+$('#midiProfDel').addEventListener('click', () => {
+  const n = $('#midiProf').value; if (!n || !profiles[n]) return; if (!confirm('Delete the saved mappings "' + n + '"?')) return;
+  delete profiles[n]; store.set('booth.midi.profiles', profiles); if (profActive === n) { profActive = ''; store.set('booth.midi.active', ''); } profFill(); toast('Deleted "' + n + '". Your current mappings are unchanged.');
+});
+$('#midiProfExport').addEventListener('click', () => {
+  const n = $('#midiProf').value; if (!n || !profiles[n]) return;
+  const blob = new Blob([JSON.stringify({ booth: 'midi-profile', name: n, profile: profiles[n] }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'booth-mapping-' + n.replace(/[^\w.-]+/g, '_') + '.json'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+$('#midiProfImport').addEventListener('click', () => $('#midiProfFile').click());
+$('#midiProfFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text()); const p = j && j.profile, n = String(j && j.name || f.name.replace(/\.json$/i, '')).slice(0, 60);
+    if (!p || typeof p.binds !== 'object' || Object.keys(p.binds).some(k => !/^[cn]\d+:\d+$/.test(k) || !ACT[p.binds[k]])) throw new Error('bad');
+    if (profiles[n] && !confirm('Replace the saved mappings "' + n + '" with the ones in this file?')) return;
+    profiles[n] = { binds: p.binds, tempoInv: !!p.tempoInv, led: !!p.led, saved: Date.now() }; store.set('booth.midi.profiles', profiles); profApply(n); toast('Imported "' + n + '".');
+  } catch (x) { toast('That file is not a Booth mapping file.'); }
+});
+$('#tempoInv').addEventListener('change', () => { if (profActive && profiles[profActive]) profSave(profActive); });
+$('#midiLed').addEventListener('change', () => { if (profActive && profiles[profActive]) profSave(profActive); });
+profFill();
 renderMap();
 if (store.get('booth.midi.on', false) && navigator.requestMIDIAccess) midiConnect();
 
