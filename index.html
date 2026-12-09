@@ -392,6 +392,10 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
 .profbox{display:grid;gap:6px;border:1px solid var(--line);border-radius:6px;padding:8px;margin:6px 0}
 .profbox h4{margin:0;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);font-weight:600}
 .profbox select,.profbox input[type=text]{min-width:0;flex:1}
+#missDlg{background:var(--panel,#15171c);color:var(--fg,#e8ecf3);border:1px solid var(--line);border-radius:8px;padding:16px;max-width:min(560px,92vw);width:100%}
+#missDlg::backdrop{background:#000a}
+#missDlg h3{margin:0 0 6px;font-size:16px}
+#missList{max-height:50vh;overflow:auto;margin:8px 0;padding-left:26px;font-size:13px;line-height:1.5;user-select:text}
 /* video screens off: keep the player alive as a 2px dot so the music keeps playing */
 .deck{position:relative}
 .novid .screen:not([hidden]){position:absolute;right:0;bottom:0;width:2px;height:2px;min-height:0;max-height:none;aspect-ratio:auto;overflow:hidden;opacity:.02;pointer-events:none;border:0}
@@ -798,6 +802,11 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
 <div class="toast" id="toast" hidden></div>
 <div id="yt-L-wrap" class="offscreen" aria-hidden="true"></div>
 
+<dialog id="missDlg" aria-labelledby="missTitle">
+  <h3 id="missTitle"></h3><p id="missNote" class="keys"></p>
+  <ol id="missList"></ol>
+  <div class="row"><button id="missCopy">Copy list</button><button id="missClose">Close</button></div>
+</dialog>
 <script>
 const $ = (s, r = document) => r.querySelector(s);
 const fmt = t => { t = Math.max(0, t || 0); const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ':' + String(s).padStart(2, '0'); };
@@ -2609,17 +2618,29 @@ const lib = [], libById = {}; let libN = 0;
 const AUDIO_EXT = /\.(mp3|m4a|aac|flac|wav|ogg|oga|opus|weba|webm|mp4)$/i;
 const yearOf = it => { const m = String(it.year || '').match(/(1[89]|20)\d\d/); return m ? m[0] : ''; };
 var hiddenKeys = new Set(store.get('booth.hidden', []));
+let libVer = 0, sortMemo = null;
+const hay = x => { if (x._hv !== libVer) { x._h = reqNorm([x.path, x.artist, x.albumArtist, x.album, x.genre, x.title, x.grouping, x.key, x.year, x.bpm ? Math.round(x.bpm) + ' bpm' : ''].join(' ')); x._hv = libVer; } return x._h; };
+/* search words: accents, apostrophes and punctuation are ignored, and a leading The / A / An is dropped so "floors on fire" finds "The Floors on Fire" and the reverse */
+const searchToks = q => { const t = reqNorm(q).split(' ').filter(Boolean); while (t.length > 1 && (t[0] === 'the' || t[0] === 'a' || t[0] === 'an')) t.shift(); return t; };
+function sortedAll() {
+  const k = libVer + '|' + (libSort ? libSort.k + libSort.dir : '');
+  if (!sortMemo || sortMemo.k !== k) sortMemo = { k, list: sortItems(lib.slice()) };
+  return sortMemo.list;
+}
 const libFiltered = () => {
-  const toks = $('#libFilter').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  let list = toks.length ? lib.filter(x => {
-    const h = [x.path, x.artist, x.albumArtist, x.album, x.genre, x.title, x.grouping, x.key, x.year, x.bpm ? Math.round(x.bpm) + ' bpm' : ''].join(' ').toLowerCase();
-    return toks.every(t => h.includes(t));
-  }) : lib;
-  if (hiddenKeys.size && lib.length) list = list.filter(x => !hiddenKeys.has(trackKey(x)));
-  const g = $('#libGrouping').value;
-  if (g) list = list.filter(x => g === '__none__' ? !x.grouping : x.grouping === g);
-  const y = $('#libYear').value;
-  if (y) list = list.filter(x => y === '__none__' ? !yearOf(x) : y.endsWith('s') ? Math.floor(+yearOf(x) / 10) * 10 === parseInt(y) : yearOf(x) === y);
+  const q = $('#libFilter').value.trim().toLowerCase(), g = $('#libGrouping').value, y = $('#libYear').value;
+  const base = libGroup === 'none' ? sortedAll() : lib, key = libVer + '|' + q + '|' + g + '|' + y + '|' + hiddenKeys.size + '|' + (libGroup === 'none' ? (libSort ? libSort.k + libSort.dir : '') : 'g');
+  const m = libFiltered.m; if (m && m.key === key) return m.list;
+  const toks = searchToks(q);
+  // typing more letters can only remove tracks, so keep narrowing the previous result
+  const from = m && m.q && q.startsWith(m.q) && !/^(the|a|an)\b/.test(m.q) && m.rest === libVer + '|' + g + '|' + y + '|' + hiddenKeys.size + '|' + (libGroup === 'none' ? (libSort ? libSort.k + libSort.dir : '') : 'g') ? m.list : base;
+  let list = toks.length ? from.filter(x => { const h = hay(x); for (let i = 0; i < toks.length; i++) if (!h.includes(toks[i])) return false; return true; }) : from;
+  if (from === base || !toks.length) {
+    if (hiddenKeys.size && lib.length) list = list.filter(x => !hiddenKeys.has(trackKey(x)));
+    if (g) list = list.filter(x => g === '__none__' ? !x.grouping : x.grouping === g);
+    if (y) list = list.filter(x => y === '__none__' ? !yearOf(x) : y.endsWith('s') ? Math.floor(+yearOf(x) / 10) * 10 === parseInt(y) : yearOf(x) === y);
+  }
+  libFiltered.m = { key, q, rest: libVer + '|' + g + '|' + y + '|' + hiddenKeys.size + '|' + (libGroup === 'none' ? (libSort ? libSort.k + libSort.dir : '') : 'g'), list };
   return list;
 };
 function refreshYearFilter() {
@@ -2940,12 +2961,16 @@ function lazyRows(box, items, size = 150) {
   if (n < items.length) io.observe(sent);
 }
 function renderLib() {
+  libVer++;
   if (sideList && sideList.length) renderSide();
-  const el = $('#libList'); libAnchor = null;
   refreshGroupingFilter(); refreshYearFilter(); reqSoon();
-  remotePushLib(); updateSelUi(); durSoon(); bgSoon();
+  remotePushLib(); durSoon(); bgSoon();
+  renderLibList();
+}
+function renderLibList() {
+  const el = $('#libList'); libAnchor = null; updateSelUi();
   if (!lib.length) { el.innerHTML = '<div class="empty">Open a folder of music or add files. Tracks stay on this device and play offline.</div>'; return; }
-  const list = sortItems(libFiltered());
+  const list = libGroup === 'none' ? libFiltered() : sortItems(libFiltered());
   if (!list.length) { el.innerHTML = '<div class="empty">No tracks match that search.</div>'; return; }
   const frag = document.createDocumentFragment();
   if (libGroup === 'none') {
@@ -3020,9 +3045,10 @@ $('#libGroup').addEventListener('change', e => {
 $('#libFolder').addEventListener('click', () => $('#fileFolder').click());
 $('#libFiles').addEventListener('click', () => $('#fileMulti').click());
 ['#fileFolder', '#fileMulti'].forEach(s => $(s).addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; }));
-$('#libFilter').addEventListener('input', renderLib);
-$('#libFilter').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; renderLib(); } });
-$('#libFilterClear').addEventListener('click', () => { $('#libFilter').value = ''; renderLib(); $('#libFilter').focus(); });
+let filterT = 0;
+$('#libFilter').addEventListener('input', () => { clearTimeout(filterT); filterT = setTimeout(renderLibList, lib.length > 5000 ? 140 : 70); });
+$('#libFilter').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; clearTimeout(filterT); renderLibList(); } });
+$('#libFilterClear').addEventListener('click', () => { $('#libFilter').value = ''; clearTimeout(filterT); renderLibList(); $('#libFilter').focus(); });
 $('#selShown').addEventListener('click', () => { libFiltered().forEach(x => libSel.add(x.id)); renderLib(); });
 $('#selNone').addEventListener('click', () => { libSel.clear(); renderLib(); });
 $('#selQueue').addEventListener('click', () => appendQueue(libTargets()));
@@ -3552,31 +3578,38 @@ $('#crSaveQ').addEventListener('click', () => saveCrateAs(auto.queue.slice()));
 $('#crSaveL').addEventListener('click', () => saveCrateAs(libTargets()));
 $('#crSel').addEventListener('change', e => { $('#crName').value = e.target.value; });
 $('#crDel').addEventListener('click', () => { const n = $('#crSel').value; if (!n) return; delete crates[n]; store.set('booth.crates', crates); renderCrateSel(); });
+/* resolve a crate against the library, and say which songs are missing */
+function crateResolve(n) {
+  const byKey = {}, byName = {}; lib.forEach(it => { byKey[trackKey(it)] = it; byName[normStem(it.path.split('/').pop() || '')] = it; });
+  const items = [], missing = [], yt = [];
+  const nice = p => decodeURIComponent(String(p).split('/').pop() || p).replace(/\.[A-Za-z0-9]{2,5}$/, '');
+  crates[n].forEach(r => {
+    if (r.startsWith('L|')) { const it = byKey[r.slice(2)]; if (it) items.push(it); else { const parts = r.slice(2).split('|'); if (parts.length > 1 && /^\d+$/.test(parts[parts.length - 1])) parts.pop(); missing.push(nice(parts.join('|'))); } }
+    else if (r.startsWith('N|')) { const it = byName[normStem(r.slice(2))]; if (it) items.push(it); else missing.push(nice(r.slice(2))); }
+    else if (libById[r]) items.push(libById[r]); else yt.push(r);
+  });
+  return { items, missing, yt };
+}
+function showMissing(crateName, where, missing, extra) {
+  const d = $('#missDlg'); if (!missing.length) return;
+  $('#missTitle').textContent = missing.length + ' song' + (missing.length === 1 ? '' : 's') + ' from "' + crateName + '" not found in the library';
+  $('#missNote').textContent = 'These were skipped when loading the crate ' + where + '. Open or reconnect the folder that holds them, or use Re-read tags if the files are there.' + (extra ? ' ' + extra : '');
+  const ul = $('#missList'); ul.replaceChildren(); missing.forEach(m => { const li = document.createElement('li'); li.textContent = m; ul.append(li); });
+  d.dataset.text = missing.join('\n'); if (d.showModal) { if (!d.open) d.showModal(); } else d.setAttribute('open', '');
+}
+$('#missClose').addEventListener('click', () => $('#missDlg').close ? $('#missDlg').close() : $('#missDlg').removeAttribute('open'));
+$('#missCopy').addEventListener('click', async () => { const t = $('#missDlg').dataset.text || ''; try { await navigator.clipboard.writeText(t); toast('Copied the list of missing songs.'); } catch (e) { const r = document.createRange(); r.selectNodeContents($('#missList')); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); toast('Select and copy the list.'); } });
 $('#crLoad').addEventListener('click', () => {
   const n = $('#crSel').value; if (!n || !crates[n]) return toast('Pick a crate first.');
-  const byKey = {}; lib.forEach(it => { byKey[trackKey(it)] = it.id; });
-  let miss = 0; const ids = [];
-  const byName = {}; lib.forEach(it => { byName[normStem(it.path.split('/').pop() || '')] = it.id; });
-  crates[n].forEach(r => {
-    if (r.startsWith('L|')) { const id = byKey[r.slice(2)]; if (id) ids.push(id); else miss++; }
-    else if (r.startsWith('N|')) { const id = byName[normStem(r.slice(2))]; if (id) ids.push(id); else miss++; }
-    else ids.push(r);
-  });
-  if (!ids.length) return toast('None of that crate’s files are in the library. Open or reconnect the folder first.');
-  autoFrom(ids); if (miss) toast(miss + ' local tracks from that crate are not in the library right now.');
+  const r = crateResolve(n), ids = r.items.map(x => x.id).concat(r.yt);
+  if (!ids.length) { toast('None of that crate’s files are in the library. Open or reconnect the folder first.'); showMissing(n, 'to the Auto DJ queue', r.missing); return; }
+  autoFrom(ids); showMissing(n, 'to the Auto DJ queue', r.missing);
 });
 $('#crSide').addEventListener('click', () => {
   const n = $('#crSel').value; if (!n || !crates[n]) return toast('Pick a crate first.');
-  const byKey = {}, byName = {}; lib.forEach(it => { byKey[trackKey(it)] = it; byName[normStem(it.path.split('/').pop() || '')] = it; });
-  let miss = 0, yt = 0; const items = [];
-  crates[n].forEach(r => {
-    if (r.startsWith('L|')) { const it = byKey[r.slice(2)]; if (it) items.push(it); else miss++; }
-    else if (r.startsWith('N|')) { const it = byName[normStem(r.slice(2))]; if (it) items.push(it); else miss++; }
-    else if (libById[r]) items.push(libById[r]); else yt++;
-  });
-  if (!items.length) return toast(yt && !miss ? 'That crate only has YouTube tracks. The side list holds tracks from your library.' : 'None of that crate’s files are in the library. Open or reconnect the folder first.');
-  slAdd(items);
-  if (miss || yt) setTimeout(() => toast([miss && miss + ' not in the library right now', yt && yt + ' YouTube skipped'].filter(Boolean).join(', ') + '.'), 1800);
+  const r = crateResolve(n);
+  if (!r.items.length) { toast(r.yt.length && !r.missing.length ? 'That crate only has YouTube tracks. The side list holds tracks from your library.' : 'None of that crate’s files are in the library. Open or reconnect the folder first.'); showMissing(n, 'to the side list', r.missing, r.yt.length ? r.yt.length + ' YouTube track(s) were also skipped.' : ''); return; }
+  slAdd(r.items); showMissing(n, 'to the side list', r.missing, r.yt.length ? r.yt.length + ' YouTube track(s) were also skipped.' : '');
 });
 renderCrateSel();
 
@@ -3584,6 +3617,14 @@ renderCrateSel();
 var reqs = store.get('booth.requests', []), reqTimer = 0, reqArm = 0;
 const reqNorm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/['\u2019\u2018`]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const REQ_STOP = new Set(['the', 'a', 'by', 'feat', 'ft', 'featuring', 'and']);
+/* a title without its leading The / A / An, or a trailing ", The" */
+const reqBare = s => String(s || '').replace(/^(the|a|an) /, '').replace(/ the$/, '').trim();
+function near(a, b) {
+  if (a === b) return true; const la = a.length, lb = b.length; if (la < 4 || lb < 4 || Math.abs(la - lb) > 1) return false;
+  let i = 0; while (i < la && i < lb && a[i] === b[i]) i++;
+  if (la === lb) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  return la > lb ? a.slice(i + 1) === b.slice(i) : b.slice(i + 1) === a.slice(i);
+}
 const reqToks = s => reqNorm(s).split(' ').filter(t => t && !REQ_STOP.has(t));
 /* Title and artist only, whole words first, then word starts. Grouping is a separate filter, never mixed into the text search. */
 function reqIndex(it) {
@@ -3596,7 +3637,7 @@ function reqIndex(it) {
   it._ra = reqNorm((it.artist || '') + ' ' + (it.title || it.name));
 }
 function reqMatches(r) {
-  const toks = reqToks(r.text), grp = r.grouping || '', qn = reqNorm(r.text);
+  const toks = reqToks(r.text), grp = r.grouping || '', qn = reqNorm(r.text), qb = reqBare(qn);
   if (!toks.length && !grp) return [];
   const scored = [];
   for (const it of lib) {
@@ -3604,11 +3645,18 @@ function reqMatches(r) {
     if (!toks.length) { scored.push([3, it]); continue; }
     reqIndex(it);
     let sc;
-    if (it._rt === qn || it._ra === qn || it._ra === toks.join(' ')) sc = 0;
+    if (it._rt === qn || it._ra === qn || it._ra === toks.join(' ') || reqBare(it._rt) === qb || reqBare(it._ra) === qb) sc = 0;
     else if (toks.every(t => it._rws.has(t))) sc = 1;
     else if (toks.every(t => it._rw.some(w => w.startsWith(t)))) sc = 2;
     else continue;
     scored.push([sc, it]);
+  }
+  if (!scored.length && toks.length) {
+    // nothing matched exactly: allow one typo per word (flors on fire, thuner)
+    for (const it of lib) {
+      if (grp && it.grouping !== grp) continue; reqIndex(it);
+      if (toks.every(t => it._rw.some(w => w.startsWith(t) || near(t, w)))) scored.push([4, it]);
+    }
   }
   if (!scored.length && !grp && qn) {
     const g = reqGroupings().find(x => reqNorm(x) === qn);

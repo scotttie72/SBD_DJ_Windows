@@ -280,9 +280,13 @@ async function loadLib() {
     renderLib();
   } catch (e) {}
 }
+/* search ignores accents, apostrophes and punctuation, and a leading The / A / An, so "floors on fire" finds "The Floors on Fire" */
+const NZ = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/['\u2019\u2018`]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const nh = x => x._n || (x._n = NZ(x.l + ' ' + x.g + ' ' + x.gr + ' ' + (x.a || '')));
+const toks = q => { const t = NZ(q).split(' ').filter(Boolean); while (t.length > 1 && /^(the|a|an)$/.test(t[0])) t.shift(); return t; };
 const filtered = () => {
-  const q = $('#q').value.trim().toLowerCase(), g = $('#grp').value, ge = $('#fg').value, ke = $('#fk').value, lo = +$('#bmin').value || 0, hi = +$('#bmax').value || 0, so = $('#srt').value;
-  const out = LIB.filter(x => (!g || x.gr === g) && (!ge || x.g === ge) && (!ke || x.k === ke) && (!lo || (x.b && x.b >= lo)) && (!hi || (x.b && x.b <= hi)) && (!q || (x.l + ' ' + x.g + ' ' + x.gr + ' ' + (x.a || '')).toLowerCase().includes(q)));
+  const qt = toks($('#q').value), g = $('#grp').value, ge = $('#fg').value, ke = $('#fk').value, lo = +$('#bmin').value || 0, hi = +$('#bmax').value || 0, so = $('#srt').value;
+  const out = LIB.filter(x => (!g || x.gr === g) && (!ge || x.g === ge) && (!ke || x.k === ke) && (!lo || (x.b && x.b >= lo)) && (!hi || (x.b && x.b <= hi)) && (!qt.length || qt.every(t => nh(x).includes(t))));
   if (so === 'bpm') out.sort((a, b) => (a.b || 999) - (b.b || 999));
   else if (so === 'key') out.sort((a, b) => (a.k || 'z').localeCompare(b.k || 'z', undefined, { numeric: true }));
   else if (so === 'name') out.sort((a, b) => a.l.localeCompare(b.l));
