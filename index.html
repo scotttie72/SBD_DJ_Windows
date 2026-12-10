@@ -836,6 +836,7 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
     <label>BPM from <input id="smBpmA" type="number" min="0" max="300"></label>
     <label>BPM to <input id="smBpmB" type="number" min="0" max="300"></label>
     <label>Key contains <input id="smKey" placeholder="8A or Am"></label>
+    <label>Genre contains <input id="smGenre" placeholder="Country"></label>
     <label>Grouping contains <input id="smGrp" placeholder="Hip Hop"></label>
     <label>Year from <input id="smYrA" type="number" min="1900" max="2100"></label>
     <label>Year to <input id="smYrB" type="number" min="1900" max="2100"></label>
@@ -4274,13 +4275,14 @@ $('#colBtn').addEventListener('click', () => { colDraw(); $('#colDlg').showModal
 $('#colReset').addEventListener('click', () => { colHidden.clear(); store.set('booth.colhide', []); colApply(); colDraw(); });
 colApply();
 const smart = store.get('booth.smart', {});
-function smRules() { const v = id => $(id).value.trim(), n = id => v(id) === '' ? null : +v(id); return { text: v('#smText'), bpmA: n('#smBpmA'), bpmB: n('#smBpmB'), key: v('#smKey'), grp: v('#smGrp'), yrA: n('#smYrA'), yrB: n('#smYrB'), plMax: n('#smPlMax'), plMin: n('#smPlMin') }; }
+function smRules() { const v = id => $(id).value.trim(), n = id => v(id) === '' ? null : +v(id); return { text: v('#smText'), bpmA: n('#smBpmA'), bpmB: n('#smBpmB'), key: v('#smKey'), genre: v('#smGenre'), grp: v('#smGrp'), yrA: n('#smYrA'), yrB: n('#smYrB'), plMax: n('#smPlMax'), plMin: n('#smPlMin') }; }
 function smMatch(r) {
-  const t = r.text ? searchToks(r.text) : null, k = r.key.toLowerCase(), g = r.grp.toLowerCase();
+  const t = r.text ? searchToks(r.text) : null, k = r.key.toLowerCase(), g = r.grp.toLowerCase(), ge = (r.genre || '').toLowerCase();
   return lib.filter(it => {
     if (it.ghost) return false;
     if (r.bpmA != null || r.bpmB != null) { if (!it.bpm) return false; if (r.bpmA != null && it.bpm < r.bpmA) return false; if (r.bpmB != null && it.bpm > r.bpmB) return false; }
     if (k && !(it.key || '').toLowerCase().includes(k)) return false;
+    if (ge && !(it.genre || '').toLowerCase().includes(ge)) return false;
     if (g && !(it.grouping || '').toLowerCase().includes(g)) return false;
     if (r.yrA != null || r.yrB != null) { const y = +yearOf(it) || 0; if (!y) return false; if (r.yrA != null && y < r.yrA) return false; if (r.yrB != null && y > r.yrB) return false; }
     if (r.plMax != null && playsOf(it) > r.plMax) return false;
@@ -4298,7 +4300,7 @@ function smDrawList() {
     const rf = document.createElement('button'); rf.type = 'button'; rf.textContent = 'Refresh';
     rf.onclick = () => { const ids = smMatch(smart[n]).map(x => x.id); crates[n] = ids.map(refOf); store.set('booth.crates', crates); renderCrateSel(n); toast(n + ': ' + ids.length + ' songs.'); };
     const ed = document.createElement('button'); ed.type = 'button'; ed.textContent = 'Edit';
-    ed.onclick = () => { const r = smart[n]; $('#smName').value = n; $('#smText').value = r.text || ''; $('#smBpmA').value = r.bpmA ?? ''; $('#smBpmB').value = r.bpmB ?? ''; $('#smKey').value = r.key || ''; $('#smGrp').value = r.grp || ''; $('#smYrA').value = r.yrA ?? ''; $('#smYrB').value = r.yrB ?? ''; $('#smPlMax').value = r.plMax ?? ''; $('#smPlMin').value = r.plMin ?? ''; smCount(); };
+    ed.onclick = () => { const r = smart[n]; $('#smName').value = n; $('#smText').value = r.text || ''; $('#smBpmA').value = r.bpmA ?? ''; $('#smBpmB').value = r.bpmB ?? ''; $('#smKey').value = r.key || ''; $('#smGrp').value = r.grp || ''; $('#smGenre').value = r.genre || ''; $('#smYrA').value = r.yrA ?? ''; $('#smYrB').value = r.yrB ?? ''; $('#smPlMax').value = r.plMax ?? ''; $('#smPlMin').value = r.plMin ?? ''; smCount(); };
     const dl = document.createElement('button'); dl.type = 'button'; dl.textContent = 'Delete rule';
     dl.onclick = () => { delete smart[n]; store.set('booth.smart', smart); smDrawList(); };
     row.append(nm, rf, ed, dl); l.append(row);
