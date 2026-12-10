@@ -396,6 +396,16 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
 #missDlg::backdrop{background:#000a}
 #missDlg h3{margin:0 0 6px;font-size:16px}
 #missList{max-height:50vh;overflow:auto;margin:8px 0;padding-left:26px;font-size:13px;line-height:1.5;user-select:text}
+.smpgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0}
+.smpwrap{position:relative}
+.smpad{width:100%;min-height:64px;font-size:14px;font-weight:700;border-radius:8px;background:linear-gradient(#202733,#151a22);border:1px solid #2c3646;text-align:left;padding:8px 30px 8px 10px;white-space:normal}
+.smpad:active,.smpad.on{background:linear-gradient(#2d6aa8,#1d4a78);border-color:var(--ui)}
+.smpm{position:absolute;top:4px;right:4px;width:24px;min-width:0;padding:0;height:22px;line-height:1}
+@media (max-width:700px){.smpgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.collist{display:grid;gap:6px;margin:8px 0}.collist label{display:flex;gap:8px;align-items:center}
+.smgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.smgrid label{display:grid;gap:2px;font-size:12px;color:var(--dim)}.smgrid input{min-width:0;width:100%}
+.smrow{display:flex;gap:6px;align-items:center}.smrow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#colDlg,#smartDlg{max-width:min(520px,94vw)}
 /* video screens off: keep the player alive as a 2px dot so the music keeps playing */
 .deck{position:relative}
 .novid .screen:not([hidden]){position:absolute;right:0;bottom:0;width:2px;height:2px;min-height:0;max-height:none;aspect-ratio:auto;overflow:hidden;opacity:.02;pointer-events:none;border:0}
@@ -547,6 +557,8 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
       <div class="grpb" aria-label="Add music">
         <button id="libFolder">Open folder</button>
         <button id="libFiles">Add files</button>
+        <button id="colBtn" title="Choose which library columns to show">Columns</button>
+        <button id="smartBtn" title="Build crates from rules such as BPM, key, grouping, year">Smart crates</button>
         <button id="libRefresh" title="Rescan your remembered folders for new, changed or removed music and updated tags">Refresh</button>
       </div>
       <div class="grpb" aria-label="Selection">
@@ -644,8 +656,18 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
     <div class="status mono" id="setStat">Tracks are logged when they become audible in the mix.</div>
     <div class="list" id="setList"></div>
     <div class="row">
-      <button id="setCopy">Copy</button><button id="setTxt">Download .txt</button><button id="setCsv">Download .csv</button><button id="setM3u">Download .m3u</button><button id="setClear">Clear</button>
+      <button id="setCopy">Copy</button><button id="setTxt">Download .txt</button><button id="setCsv">Download .csv</button><button id="setM3u">Download .m3u</button><button id="setCrate" title="Save everything in this history as a crate you can reload later">Save as crate</button><button id="setClear">Clear</button>
     </div>
+  </section>
+  <section data-tab="Sampler" class="tabpane crate" id="smpPanel" aria-label="Sampler pads">
+    <h2>Sampler</h2>
+    <div class="smpgrid" id="smpGrid"></div>
+    <div class="row">
+      <label class="mini">Volume <input type="range" id="smpVol" min="0" max="100" value="80" aria-label="Sampler volume"></label>
+      <label class="mini"><input type="checkbox" id="smpLoop"> Hold pads on loop</label>
+      <button id="smpStop">Stop all</button>
+    </div>
+    <div class="status mono" id="smpNote">Click a pad to play it. Use ⋯ on a pad to load your own sound (mp3, wav, flac, m4a) or restore the built-in one. Pads play through the master output, so they are in the recording too, and they can be mapped to a controller under Controllers.</div>
   </section>
   <section data-tab="Output" class="tabpane crate pro" id="proPanel" aria-label="Headphones, meter and recording">
     <h2>Output, headphones and recording</h2>
@@ -802,6 +824,28 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
 <div class="toast" id="toast" hidden></div>
 <div id="yt-L-wrap" class="offscreen" aria-hidden="true"></div>
 
+<dialog id="colDlg" aria-labelledby="colTitle"><form method="dialog">
+  <h2 id="colTitle">Library columns</h2><div id="colList" class="collist"></div>
+  <div class="row"><button type="button" id="colReset">Show all</button><button value="ok">Done</button></div></form></dialog>
+<dialog id="smartDlg" aria-labelledby="smTitle"><form method="dialog">
+  <h2 id="smTitle">Smart crates</h2>
+  <p class="mini">Describe the songs you want and a crate is filled from your library. Leave a field empty to ignore it. Press Refresh later to update the crate after your library changes.</p>
+  <div class="smgrid">
+    <label>Name <input id="smName" placeholder="Warm-up 100-115"></label>
+    <label>Text contains <input id="smText" placeholder="title or artist"></label>
+    <label>BPM from <input id="smBpmA" type="number" min="0" max="300"></label>
+    <label>BPM to <input id="smBpmB" type="number" min="0" max="300"></label>
+    <label>Key contains <input id="smKey" placeholder="8A or Am"></label>
+    <label>Grouping contains <input id="smGrp" placeholder="Hip Hop"></label>
+    <label>Year from <input id="smYrA" type="number" min="1900" max="2100"></label>
+    <label>Year to <input id="smYrB" type="number" min="1900" max="2100"></label>
+    <label>Played at most <input id="smPlMax" type="number" min="0"></label>
+    <label>Played at least <input id="smPlMin" type="number" min="0"></label>
+  </div>
+  <div class="status mono" id="smCount" aria-live="polite"></div>
+  <div class="row"><button type="button" id="smSave">Save crate</button></div>
+  <div id="smList" class="collist"></div>
+  <div class="row"><button value="ok">Close</button></div></form></dialog>
 <dialog id="missDlg" aria-labelledby="missTitle">
   <h3 id="missTitle"></h3><p id="missNote" class="keys"></p>
   <ol id="missList"></ol>
@@ -890,6 +934,8 @@ const deckHTML = id => `
       ${[1, 2, 4, 8, 16].map(n => `<button data-bl="${n}" aria-label="${n} beat loop">${n}</button>`).join('')}
       <button data-a="bjm" aria-label="Jump back 4 beats">◀4</button><button data-a="bjp" aria-label="Jump forward 4 beats">4▶</button>
       <button data-a="grid" title="Make the beat grid line up with the current position">Grid here</button>
+      <button data-a="gridl" title="Move the beat grid 10 ms earlier. Hold Shift for 1 ms." aria-label="Nudge beat grid earlier">◂ Grid</button><button data-a="gridr" title="Move the beat grid 10 ms later. Hold Shift for 1 ms." aria-label="Nudge beat grid later">Grid ▸</button>
+      <button data-a="klock" title="Key lock: the pitch stays the same when you change the tempo. Turn off for a vinyl-style pitch change. Local files only." aria-pressed="true">Key lock</button>
       <span class="mono dim" data-r="beatn"></span>
     </div>
     <div class="line bpmline">
@@ -949,6 +995,7 @@ function makeDeck(id) {
   };
   initJog(d);
   d.lp = makeLocalPlayer(d); d.cv = $('.wave', root); d.rv = $('.roll', root); d.zoom = 6;
+  d.klock = store.get('booth.klock', true) !== false; d.lp.setKeyLock(d.klock); root.querySelector('[data-a="klock"]').classList.toggle('on', d.klock); root.querySelector('[data-a="klock"]').setAttribute('aria-pressed', String(d.klock));
   d.cv.addEventListener('pointerdown', e => {
     if (!d.local || !d.ready) return;
     const dur = d.player.getDuration(), rc = d.cv.getBoundingClientRect();
@@ -977,6 +1024,8 @@ function makeDeck(id) {
     if (a === 'bjm') return beatJump(d, -4);
     if (a === 'bjp') return beatJump(d, 4);
     if (a === 'grid') return gridHere(d);
+    if (a === 'gridl' || a === 'gridr') return gridNudge(d, a === 'gridl' ? -1 : 1, e.shiftKey);
+    if (a === 'klock') return setKeyLock(d, !d.klock);
   });
   root.querySelectorAll('[data-bl]').forEach(b => b.addEventListener('click', () => beatLoop(d, +b.dataset.bl)));
   d.rv.addEventListener('wheel', e => { e.preventDefault(); d.zoom = Math.min(24, Math.max(2, d.zoom * (e.deltaY > 0 ? 1.25 : 0.8))); }, { passive: false });
@@ -1228,6 +1277,14 @@ function beatLoop(d, n) {
   d.root.querySelectorAll('[data-bl]').forEach(b => b.classList.toggle('on', +b.dataset.bl === n));
 }
 function beatJump(d, n) { const L = beatLen(d); if (!d.ready || !L) return toast('This deck needs a BPM first.'); d.player.seekTo(Math.max(0, cur(d) + n * L), true); }
+function gridNudge(d, dir, fine) {
+  if (!d.ready || !d.bpm || d.gridOff == null) return toast('Set the beat grid first (Grid here).');
+  const L = beatLen(d); d.gridOff = (((d.gridOff + dir * (fine ? 0.001 : 0.01)) % L) + L) % L; d.userGrid = true; saveTrack(d);
+}
+function setKeyLock(d, on) {
+  d.klock = !!on; store.set('booth.klock', d.klock); ['A', 'B'].forEach(k => { const x = decks[k]; if (x) { x.klock = d.klock; x.lp.setKeyLock(d.klock); x.root.querySelector('[data-a="klock"]').classList.toggle('on', d.klock); x.root.querySelector('[data-a="klock"]').setAttribute('aria-pressed', String(d.klock)); } });
+  toast(d.klock ? 'Key lock on: pitch stays put when you change tempo.' : 'Key lock off: pitch follows tempo, like vinyl.');
+}
 function gridHere(d) {
   if (!d.ready || !d.bpm) return toast('This deck needs a BPM first.');
   const L = beatLen(d); d.gridOff = ((cur(d) % L) + L) % L; d.userGrid = true; saveTrack(d); toast('Beat grid set to this position.');
@@ -1855,8 +1912,8 @@ function onMidi(e) {
 }
 function renderMap() {
   const el = $('#midiMap'); el.innerHTML = '';
-  for (const g of ['A', 'B', 'Mixer']) {
-    const h = document.createElement('div'); h.className = 'mh'; h.textContent = g === 'Mixer' ? 'Mixer' : 'Deck ' + g; el.append(h);
+  for (const g of ['A', 'B', 'Mixer', 'Sampler']) {
+    const h = document.createElement('div'); h.className = 'mh'; h.textContent = g === 'Mixer' || g === 'Sampler' ? g : 'Deck ' + g; el.append(h);
     Object.values(ACT).filter(a => a.group === g).forEach(a => {
       const row = document.createElement('div'); row.className = 'mr';
       const n = document.createElement('span'); n.textContent = a.label;
@@ -2171,6 +2228,7 @@ function makeLocalPlayer(d) {
     getPlayerState: () => state,
     setVolume(v) { v = Math.min(1, Math.max(0, v / 100)); if (d.ae) { d.ae.chan.gain.value = v; a.volume = 1; } else a.volume = v; },
     setPlaybackRate(r) { a.playbackRate = r; },
+    setKeyLock(on) { a.preservesPitch = !!on; a.mozPreservesPitch = !!on; a.webkitPreservesPitch = !!on; },
     getPlaybackRate: () => a.playbackRate,
     getVideoData: () => ({ title: item ? labelOf(item) : '', author: '', video_id: item ? item.id : '' })
   };
@@ -4112,6 +4170,14 @@ $('#setCopy').addEventListener('click', async () => { try { await navigator.clip
 $('#setTxt').addEventListener('click', () => download('booth-set-' + stamp() + '.txt', setText() + '\n', 'text/plain'));
 $('#setCsv').addEventListener('click', () => download('booth-set-' + stamp() + '.csv', '#,time,deck,title,bpm,key,file\n' + setLog.map((e, i) => [i + 1, hhmm(e.t), e.deck, csvq(e.title), e.bpm ? Math.round(e.bpm * 10) / 10 : '', e.key, csvq(e.path || (e.vid ? 'https://music.youtube.com/watch?v=' + e.vid : ''))].join(',')).join('\n') + '\n', 'text/csv'));
 $('#setM3u').addEventListener('click', () => download('booth-set-' + stamp() + '.m3u', '#EXTM3U\n' + setLog.map(e => '#EXTINF:-1,' + e.title + '\n' + (e.path || (e.vid ? 'https://music.youtube.com/watch?v=' + e.vid : e.title))).join('\n') + '\n', 'audio/x-mpegurl'));
+$('#setCrate').addEventListener('click', () => {
+  const refs = [], seen = new Set();
+  setLog.forEach(e => { const it = lib.find(x => x.path === e.path && e.path); const r = it ? 'L|' + trackKey(it) : null; if (r && !seen.has(r)) { seen.add(r); refs.push(r); } });
+  if (!refs.length) return toast('None of the logged songs are in your library right now.');
+  const d = new Date(), base = 'Set ' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); let name = base, n = 2;
+  while (crates[name]) name = base + ' (' + n++ + ')';
+  crates[name] = refs; store.set('booth.crates', crates); renderCrateSel(name); toast('Saved crate ' + name + ' with ' + refs.length + ' songs.');
+});
 $('#setClear').addEventListener('click', () => { setLog = []; store.set('booth.setlog', setLog); renderSet(); });
 renderSet();
 if (/Electron/i.test(navigator.userAgent)) $('#ytNote').insertAdjacentHTML('afterbegin', '<b>Windows app:</b> the player here is not signed in to your Google account, and links open in your normal browser, so signing in there will not remove ads here. For ad-free playback, run Booth in Chrome (install it from the website) while signed in to YouTube Premium.<br><br>');
@@ -4121,8 +4187,131 @@ if (/; wv\)/.test(navigator.userAgent)) $('#ytNote').insertAdjacentHTML('afterbe
 /* ---------- customizable keyboard shortcuts ---------- */
 addAct('xfL', 'Crossfader left', 't', () => setXf(mix.xf - 0.05), 'Mixer');
 addAct('xfR', 'Crossfader right', 't', () => setXf(mix.xf + 0.05), 'Mixer');
-const KEY_DEFAULTS = { playA: 'q', cueA: 'w', syncA: 'a', pflA: 'z', playB: 'p', cueB: 'o', syncB: 'l', pflB: 'm', fade: 'f', xfL: 'arrowleft', xfR: 'arrowright' };
+const KEY_DEFAULTS = { pad1: '1', pad2: '2', pad3: '3', pad4: '4', playA: 'q', cueA: 'w', syncA: 'a', pflA: 'z', playB: 'p', cueB: 'o', syncB: 'l', pflB: 'm', fade: 'f', xfL: 'arrowleft', xfR: 'arrowright' };
 let KEYS = Object.assign({}, KEY_DEFAULTS, store.get('booth.keys', {}));
+/* ---------- sampler pads ---------- */
+const SMP_N = 8, SMP = [];
+const SMP_BUILTIN = [
+  ['Air horn', (t, sr) => { const e = Math.min(1, t * 20) * Math.exp(-Math.max(0, t - 0.9) * 5); return e * (Math.sin(2 * Math.PI * 440 * t) + Math.sin(2 * Math.PI * 554 * t) * .8 + Math.sin(2 * Math.PI * 659 * t) * .6) * 0.22 * (1 + .08 * Math.sin(2 * Math.PI * 28 * t)); }, 1.4],
+  ['Siren', (t) => { const f = 700 + 500 * Math.sin(2 * Math.PI * 1.6 * t); return Math.min(1, t * 30) * Math.exp(-Math.max(0, t - 1.6) * 4) * Math.sin(2 * Math.PI * f * t) * .4 + 0; }, 2],
+  ['Laser', (t) => Math.exp(-t * 7) * Math.sin(2 * Math.PI * (2400 * Math.exp(-t * 9) + 150) * t) * .6, 0.5],
+  ['Riser', (t) => { const k = t / 3; return k * k * (Math.sin(2 * Math.PI * (200 + 1800 * k) * t) * .25 + (Math.random() * 2 - 1) * .25); }, 3],
+  ['Impact', (t) => Math.exp(-t * 3.5) * (Math.sin(2 * Math.PI * (70 * Math.exp(-t * 2.5) + 28) * t) * .9 + (Math.random() * 2 - 1) * Math.exp(-t * 18) * .5), 1.6],
+  ['Scratch', (t) => { const f = 300 + 1700 * Math.abs(Math.sin(2 * Math.PI * 3.2 * t)); return Math.exp(-t * 2.2) * ((Math.random() * 2 - 1) * .35 * Math.abs(Math.sin(2 * Math.PI * 3.2 * t)) + Math.sin(2 * Math.PI * f * t) * .12); }, 0.9],
+  ['Clap', (t) => { let e = 0; for (let i = 0; i < 4; i++) { const d = t - i * 0.012; if (d > 0) e += Math.exp(-d * (i === 3 ? 22 : 90)); } return (Math.random() * 2 - 1) * e * .5; }, 0.5],
+  ['Rewind', (t) => { const k = 1 - t / 1.2; return Math.max(0, k) * (Math.sin(2 * Math.PI * (120 + 2200 * k * k) * t) * .3 + (Math.random() * 2 - 1) * .1); }, 1.2]
+];
+function smpBuild(i) {
+  const c = AE.ctx || (AE.init() && AE.ctx); if (!c) return null;
+  const [name, fn, len] = SMP_BUILTIN[i], sr = c.sampleRate, n = Math.floor(sr * len), b = c.createBuffer(1, n, sr), d = b.getChannelData(0);
+  for (let k = 0; k < n; k++) d[k] = Math.max(-1, Math.min(1, fn(k / sr, sr)));
+  for (let k = 0; k < 200; k++) d[n - 1 - k] *= k / 200;
+  return b;
+}
+const smpPlaying = new Set();
+async function smpPlay(i) {
+  if (!AE.init()) return toast('This browser cannot play the sampler.');
+  try { if (AE.ctx.state !== 'running') await AE.ctx.resume(); } catch (e) {}
+  const p = SMP[i]; if (!p.buf) p.buf = p.custom && p.custom.buf ? await AE.ctx.decodeAudioData(p.custom.buf.slice(0)) : smpBuild(i);
+  if (!p.buf) return;
+  if (!AE.padGain) { AE.padGain = AE.ctx.createGain(); AE.padGain.connect(AE.master); }
+  AE.padGain.gain.value = $('#smpVol').value / 100;
+  const src = AE.ctx.createBufferSource(); src.buffer = p.buf; src.loop = $('#smpLoop').checked; src.connect(AE.padGain);
+  smpPlaying.add(src); src.onended = () => { smpPlaying.delete(src); smpDraw(); }; src.start(); smpDraw();
+}
+function smpStopAll() { smpPlaying.forEach(s => { try { s.stop(); } catch (e) {} }); smpPlaying.clear(); smpDraw(); }
+function smpDraw() {
+  const g = $('#smpGrid'); if (!g.children.length) {
+    for (let i = 0; i < SMP_N; i++) {
+      const w = document.createElement('div'); w.className = 'smpwrap';
+      const b = document.createElement('button'); b.className = 'smpad'; b.dataset.i = i; b.addEventListener('click', () => smpPlay(i));
+      const m = document.createElement('button'); m.className = 'smpm'; m.textContent = '⋯'; m.title = 'Load your own sound, or restore the built-in one'; m.setAttribute('aria-label', 'Pad ' + (i + 1) + ' options');
+      m.addEventListener('click', () => smpMenu(i)); w.append(b, m); g.append(w);
+    }
+  }
+  [...g.querySelectorAll('.smpad')].forEach((b, i) => { b.textContent = (i + 1) + '  ' + SMP[i].name; b.classList.toggle('on', smpPlaying.size > 0 && SMP[i].buf && [...smpPlaying].some(s => s.buffer === SMP[i].buf)); });
+}
+function smpMenu(i) {
+  const f = document.createElement('input'); f.type = 'file'; f.accept = 'audio/*,.mp3,.wav,.flac,.m4a,.ogg';
+  f.onchange = async () => {
+    const file = f.files[0]; if (!file) return;
+    if (file.size > 20e6) return toast('Pick a shorter sound (under 20 MB).');
+    try {
+      const buf = await file.arrayBuffer(); AE.init(); const dec = await AE.ctx.decodeAudioData(buf.slice(0));
+      if (dec.duration > 60) return toast('Pick a sound under a minute long.');
+      SMP[i].custom = { name: file.name.replace(/\.[^.]+$/, ''), buf }; SMP[i].name = SMP[i].custom.name; SMP[i].buf = dec;
+      idb.putMeta('smp' + i, SMP[i].custom).catch(() => {}); smpDraw(); toast('Pad ' + (i + 1) + ' loaded: ' + SMP[i].name);
+    } catch (e) { toast('Could not read that sound file.'); }
+  };
+  if (SMP[i].custom && confirm('Pad ' + (i + 1) + ' holds "' + SMP[i].name + '". OK to choose a different sound.\nCancel to restore the built-in "' + SMP_BUILTIN[i][0] + '" instead.')) f.click();
+  else if (SMP[i].custom) { SMP[i].custom = null; SMP[i].buf = null; SMP[i].name = SMP_BUILTIN[i][0]; idb.putMeta('smp' + i, null).catch(() => {}); smpDraw(); toast('Pad ' + (i + 1) + ' restored.'); }
+  else f.click();
+}
+for (let i = 0; i < SMP_N; i++) { SMP.push({ name: SMP_BUILTIN[i][0], custom: null, buf: null }); addAct('pad' + (i + 1), 'Sampler pad ' + (i + 1), 't', () => smpPlay(i), 'Sampler'); }
+addAct('padStop', 'Sampler: stop all', 't', smpStopAll, 'Sampler');
+$('#smpStop').addEventListener('click', smpStopAll);
+$('#smpVol').value = store.get('booth.smpvol', 80); $('#smpVol').addEventListener('input', e => { store.set('booth.smpvol', +e.target.value); if (AE.padGain) AE.padGain.gain.value = e.target.value / 100; });
+smpDraw();
+(async () => { for (let i = 0; i < SMP_N; i++) { try { const v = await idb.getMeta('smp' + i); if (v && v.buf) { SMP[i].custom = v; SMP[i].name = v.name || SMP[i].name; } } catch (e) {} } smpDraw(); })();
+
+/* ---------- column chooser + smart crates ---------- */
+const OPT_COLS = [['artist','Artist','minmax(0,1.6fr)','art'],['len','Length','54px','len'],['bpm','BPM','48px','bpm'],['key','Key','40px','key'],['grouping','Grouping','minmax(0,1.1fr)','grp'],['year','Year','52px','yr'],['plays','Plays','52px','pl']];
+let colHidden = new Set(store.get('booth.colhide', []));
+function colApply() {
+  let st = document.getElementById('colStyle'); if (!st) { st = document.createElement('style'); st.id = 'colStyle'; document.head.append(st); }
+  const tpl = ['22px', 'minmax(0,2.4fr)'].concat(OPT_COLS.filter(c => !colHidden.has(c[0])).map(c => c[2]), ['142px']).join(' ');
+  let css = '@media (min-width:821px){#libList .item,#libHead{--lcols:' + tpl + '}}';
+  OPT_COLS.forEach(c => { if (colHidden.has(c[0])) css += '#libList .item .c-' + c[3] + ',#libHead .h-' + c[3] + '{display:none!important}'; });
+  st.textContent = css;
+}
+function colDraw() {
+  const l = $('#colList'); l.replaceChildren();
+  OPT_COLS.forEach(c => { const lb = document.createElement('label'), cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !colHidden.has(c[0]);
+    cb.onchange = () => { cb.checked ? colHidden.delete(c[0]) : colHidden.add(c[0]); store.set('booth.colhide', [...colHidden]); colApply(); };
+    lb.append(cb, ' ' + c[1]); l.append(lb); });
+}
+$('#colBtn').addEventListener('click', () => { colDraw(); $('#colDlg').showModal(); });
+$('#colReset').addEventListener('click', () => { colHidden.clear(); store.set('booth.colhide', []); colApply(); colDraw(); });
+colApply();
+const smart = store.get('booth.smart', {});
+function smRules() { const v = id => $(id).value.trim(), n = id => v(id) === '' ? null : +v(id); return { text: v('#smText'), bpmA: n('#smBpmA'), bpmB: n('#smBpmB'), key: v('#smKey'), grp: v('#smGrp'), yrA: n('#smYrA'), yrB: n('#smYrB'), plMax: n('#smPlMax'), plMin: n('#smPlMin') }; }
+function smMatch(r) {
+  const t = r.text ? searchToks(r.text) : null, k = r.key.toLowerCase(), g = r.grp.toLowerCase();
+  return lib.filter(it => {
+    if (it.ghost) return false;
+    if (r.bpmA != null || r.bpmB != null) { if (!it.bpm) return false; if (r.bpmA != null && it.bpm < r.bpmA) return false; if (r.bpmB != null && it.bpm > r.bpmB) return false; }
+    if (k && !(it.key || '').toLowerCase().includes(k)) return false;
+    if (g && !(it.grouping || '').toLowerCase().includes(g)) return false;
+    if (r.yrA != null || r.yrB != null) { const y = +yearOf(it) || 0; if (!y) return false; if (r.yrA != null && y < r.yrA) return false; if (r.yrB != null && y > r.yrB) return false; }
+    if (r.plMax != null && playsOf(it) > r.plMax) return false;
+    if (r.plMin != null && playsOf(it) < r.plMin) return false;
+    if (t && t.length) { const h = reqNorm(titleOf(it) + ' ' + (it.artist || '')); if (!t.every(w => h.includes(w))) return false; }
+    return true;
+  });
+}
+function smCount() { const n = smMatch(smRules()).length; $('#smCount').textContent = n + ' matching song' + (n === 1 ? '' : 's') + ' in the library.'; }
+function smDrawList() {
+  const l = $('#smList'); l.replaceChildren();
+  Object.keys(smart).forEach(n => {
+    const row = document.createElement('div'); row.className = 'smrow';
+    const nm = document.createElement('span'); nm.textContent = '★ ' + n;
+    const rf = document.createElement('button'); rf.type = 'button'; rf.textContent = 'Refresh';
+    rf.onclick = () => { const ids = smMatch(smart[n]).map(x => x.id); crates[n] = ids.map(refOf); store.set('booth.crates', crates); renderCrateSel(n); toast(n + ': ' + ids.length + ' songs.'); };
+    const ed = document.createElement('button'); ed.type = 'button'; ed.textContent = 'Edit';
+    ed.onclick = () => { const r = smart[n]; $('#smName').value = n; $('#smText').value = r.text || ''; $('#smBpmA').value = r.bpmA ?? ''; $('#smBpmB').value = r.bpmB ?? ''; $('#smKey').value = r.key || ''; $('#smGrp').value = r.grp || ''; $('#smYrA').value = r.yrA ?? ''; $('#smYrB').value = r.yrB ?? ''; $('#smPlMax').value = r.plMax ?? ''; $('#smPlMin').value = r.plMin ?? ''; smCount(); };
+    const dl = document.createElement('button'); dl.type = 'button'; dl.textContent = 'Delete rule';
+    dl.onclick = () => { delete smart[n]; store.set('booth.smart', smart); smDrawList(); };
+    row.append(nm, rf, ed, dl); l.append(row);
+  });
+}
+$('#smartBtn').addEventListener('click', () => { smCount(); smDrawList(); $('#smartDlg').showModal(); });
+$('#smartDlg').addEventListener('input', e => { if (e.target.closest('.smgrid')) smCount(); });
+$('#smSave').addEventListener('click', () => {
+  const name = $('#smName').value.trim(); if (!name) return toast('Type a name for the crate first.');
+  const r = smRules(), ids = smMatch(r).map(x => x.id);
+  smart[name] = r; store.set('booth.smart', smart); crates[name] = ids.map(refOf); store.set('booth.crates', crates); renderCrateSel(name); smDrawList(); toast('Saved crate ' + name + ' with ' + ids.length + ' songs.');
+});
+
 let keyCapture = null;
 const keyName = k => (k ? ({ arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', ' ': 'Space' }[k] || k.toUpperCase()) : 'none');
 function renderKeys() {
