@@ -21,7 +21,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 let win, server, hub;
 async function createWindow() {
   hub = createHub(ROOT, 47652);
-  const started = await startServer(ROOT, PORT, hub);
+  const started = await startServer(ROOT, PORT, hub, path.join(app.getPath('userData'), 'web'));
   server = started.server;
   const origin = 'http://localhost:' + started.port;
 

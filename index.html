@@ -412,6 +412,11 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
 .histrow{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:8px;padding:4px 8px;border-bottom:1px solid #1d2027;font-size:13px}.histrow .ht,.histrow .hx{color:var(--dim)}.histrow .hn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:700px){.histwrap{grid-template-columns:minmax(0,1fr)}.histdays{max-height:160px}}
 #libList .item.played{box-shadow:inset 3px 0 0 #e0a43a}#libList .item.played .c,#libList .item.played .t{color:#d9a441}
+.cvlist{max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:6px;margin:8px 0}
+.cvrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:4px 8px;border-bottom:1px solid #1d2027;font-size:13px}.cvrow.miss{color:var(--dim);grid-template-columns:minmax(0,1fr)}
+.cvn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cvm{color:var(--dim);font-size:12px}
+#crPrevDlg{width:min(680px,94vw)}#crPickDlg{max-width:min(440px,94vw)}#crPickDlg label{display:grid;gap:3px;margin:8px 0}
+.rqb input.slsel{margin:0 2px;align-self:center}
 /* video screens off: keep the player alive as a 2px dot so the music keeps playing */
 .deck{position:relative}
 .novid .screen:not([hidden]){position:absolute;right:0;bottom:0;width:2px;height:2px;min-height:0;max-height:none;aspect-ratio:auto;overflow:hidden;opacity:.02;pointer-events:none;border:0}
@@ -587,6 +592,7 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
       <button id="crNew" title="Create an empty crate with the name typed here, then use Add to crate to fill it">New crate</button>
       <button id="crSaveQ" title="Save the Auto DJ queue as a crate">Save queue</button>
       <button id="crSaveL" title="Save the ticked tracks, or everything shown if none are ticked, as a new crate">Save as crate</button>
+      <button id="crPrev" title="See the songs in the selected crate and listen to them in your headphones">Preview</button>
       <button id="crLoad">Load to Auto DJ</button>
       <button id="crSide" title="Add this crate's local tracks to the end of the side list">Load to side list</button>
       <button id="crDel">Delete</button>
@@ -631,7 +637,7 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
     <h2>Side list <span id="slCount"></span></h2>
     <div class="rqw">Songs lined up to play next. Add them from the library (tick tracks, then Add to side list) or from a request.</div>
     <div class="rqlist" id="slItems"></div>
-    <div class="row"><button id="slToAuto" title="Put the whole side list into the Auto DJ queue. It starts when you press Start auto DJ.">Load into Auto DJ</button><button id="slClear">Clear list</button></div>
+    <div class="row"><button id="slAll" title="Tick or untick every song in the side list">Select all</button><button id="slCrate" title="Add the ticked side list songs to a crate you choose">Add ticked to crate…</button><button id="slToAuto" title="Put the whole side list into the Auto DJ queue. It starts when you press Start auto DJ.">Load into Auto DJ</button><button id="slClear">Clear list</button></div>
   </section>
   <section class="crate autodj" aria-label="Auto DJ">
     <h2>Auto DJ</h2>
@@ -810,6 +816,12 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
     <div class="row"><button id="syncPick">Choose sync file…</button><button id="syncNow">Sync now</button><label class="mini"><input type="checkbox" id="syncAuto"> Sync when Booth starts</label></div>
     <div class="row"><button id="syncSave">Save a copy…</button><button id="syncLoad">Merge from a file…</button></div>
     <div class="status mono" id="syncStat" aria-live="polite">No sync file chosen yet.</div>
+    <div id="updBox" hidden>
+      <h2>Install an update</h2>
+      <p class="mini" id="updVer"></p>
+      <p class="mini">When you get a new <code>booth-native-flat.zip</code>, press Install update and choose that zip. Booth swaps in the new screens and restarts itself. No uninstall, nothing to unzip, and your crates, history and mappings stay. Do it between sets: the restart stops the music. Changes to the Windows shell itself (rare) need the new installer, which you can run right over this copy without uninstalling.</p>
+      <div class="row"><button id="updInstall">Install update…</button><button id="updReset" title="Go back to the version that came with the installer">Use the installed version</button></div>
+    </div>
     <p class="mini">Deleting a crate or a history date on one computer does not delete it on the other, because the merge only adds. Delete it on both.</p>
   </section>
   <section data-tab="Help" class="tabpane crate" id="keysPanel" aria-label="Keyboard and help">
@@ -877,6 +889,17 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
   <div class="row"><button type="button" id="smSave">Save crate</button></div>
   <div id="smList" class="collist"></div>
   <div class="row"><button value="ok">Close</button></div></form></dialog>
+<dialog id="crPickDlg" aria-labelledby="cpTitle"><form method="dialog">
+  <h2 id="cpTitle">Add to which crate?</h2>
+  <p class="mini" id="cpNote"></p>
+  <label class="mini">Existing crate <select id="cpSel"></select></label>
+  <label class="mini">Or a new crate <input id="cpNew" placeholder="New crate name" autocomplete="off"></label>
+  <div class="row"><button type="button" id="cpOk">Add</button><button value="cancel">Cancel</button></div></form></dialog>
+<dialog id="crPrevDlg" aria-labelledby="cvTitle"><form method="dialog">
+  <h2 id="cvTitle">Crate</h2>
+  <div class="status mono" id="cvNote"></div>
+  <div id="cvList" class="cvlist"></div>
+  <div class="row"><button type="button" id="cvSide">Load to side list</button><button type="button" id="cvAuto">Load to Auto DJ</button><button value="close">Close</button></div></form></dialog>
 <dialog id="missDlg" aria-labelledby="missTitle">
   <h3 id="missTitle"></h3><p id="missNote" class="keys"></p>
   <ol id="missList"></ol>
@@ -3150,12 +3173,7 @@ $('#libFilterClear').addEventListener('click', () => { $('#libFilter').value = '
 $('#selShown').addEventListener('click', () => { libFiltered().forEach(x => libSel.add(x.id)); renderLib(); });
 $('#selNone').addEventListener('click', () => { libSel.clear(); renderLib(); });
 $('#selQueue').addEventListener('click', () => appendQueue(libTargets()));
-$('#selCrate').addEventListener('click', () => {
-  const name = $('#crSel').value || ($('#crName').value.trim() in crates ? $('#crName').value.trim() : '');
-  if (!name) return toast('Pick a crate in the Crates list first, or use Save as crate to make a new one.');
-  const ids = libTargets(), have = new Set(crates[name]), add = ids.map(refOf).filter(r => !have.has(r));
-  crates[name] = crates[name].concat(add); store.set('booth.crates', crates); renderCrateSel(name); toast(add.length + ' added to ' + name + '.');
-});
+$('#selCrate').addEventListener('click', () => { const ids = libTargets(); chooseCrate(ids.map(refOf), ids.length + ' song' + (ids.length === 1 ? '' : 's')); });
 $('#libGrouping').addEventListener('change', renderLib);
 $('#libYear').addEventListener('change', renderLib);
 $('#libReread').addEventListener('click', () => {
@@ -4136,6 +4154,8 @@ let slPend = 0;
 function renderSide() {
   if (slPend) return; slPend = requestAnimationFrame(() => { slPend = 0; slDraw(); });
 }
+const slSel = new Set();
+function slCount() { const n = sideList.filter(e => slSel.has(e.k)).length; $('#slCrate').textContent = n ? 'Add ' + n + ' ticked to crate…' : 'Add ticked to crate…'; }
 function slDraw() {
   const box = $('#slItems'); if (!box) return;
   $('#slCount').textContent = sideList.length ? sideList.length + ' song' + (sideList.length > 1 ? 's' : '') : '';
@@ -4153,6 +4173,7 @@ function slDraw() {
     else if (it.ghost) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'Folder not reconnected'; main.append(w); }
     const off = !it || it.ghost;
     const bar = document.createElement('div'); bar.className = 'rqb';
+    { const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'slsel'; cb.checked = slSel.has(e.k); cb.title = 'Tick to add this song to a crate'; cb.setAttribute('aria-label', 'Select ' + (e.ti || e.t || 'song')); cb.onchange = () => { cb.checked ? slSel.add(e.k) : slSel.delete(e.k); slCount(); }; bar.append(cb); }
     { const pb = btn('▶', 'Preview in your headphones', () => PV.play(it), off); if (it) { pb.className = 'pv'; pb.dataset.id = it.id; pvMark(pb, it); } bar.append(pb); }
     bar.append(btn('A', 'Load on deck A', () => loadRef(decks.A, { id: it.id }), off), btn('B', 'Load on deck B', () => loadRef(decks.B, { id: it.id }), off),
       btn('+DJ', 'Add to the Auto DJ queue', () => appendQueue([it.id]), off),
@@ -4161,7 +4182,7 @@ function slDraw() {
       btn('×', 'Remove from the side list', () => { sideList.splice(i, 1); slSave(); slDraw(); }));
     const nn = document.createElement('span'); nn.className = 'sln'; nn.textContent = String(i + 1); card.append(nn, main, bar); if (off) card.classList.add('off'); frag.append(card);
   });
-  box.replaceChildren(frag);
+  box.replaceChildren(frag); slCount();
 }
 $('#libSide').addEventListener('click', () => {
   const sel = lib.filter(x => libSel.has(x.id));
@@ -4509,6 +4530,73 @@ $('#syncLoad').addEventListener('click', () => {
   const last = store.get('booth.synclast', ''); if (syncHandle) syncNote('Sync file: ' + syncHandle.name + (last ? '. Last synced ' + last + '.' : '.'));
   if (syncHandle && $('#syncAuto').checked) syncRun(false);
 })();
+
+/* ---------- crate chooser and crate preview ---------- */
+function chooseCrate(refs, what) {
+  if (!refs.length) return toast('Nothing to add. Tick some songs first.');
+  const d = $('#crPickDlg'), sel = $('#cpSel'); sel.replaceChildren();
+  Object.keys(crates).sort((a, b) => a.localeCompare(b)).forEach(n => { const o = document.createElement('option'); o.value = n; o.textContent = n + ' (' + crates[n].length + ')'; sel.append(o); });
+  if (!sel.options.length) { const o = document.createElement('option'); o.value = ''; o.textContent = 'No crates yet'; sel.append(o); }
+  const cur = $('#crSel').value; if (cur && crates[cur]) sel.value = cur;
+  $('#cpNew').value = ''; $('#cpNote').textContent = 'Adding ' + what + '. Songs already in the crate are skipped.';
+  $('#cpOk').onclick = () => {
+    const nn = $('#cpNew').value.trim(), name = nn || sel.value;
+    if (!name) return toast('Pick a crate or type a new name.');
+    if (!crates[name]) crates[name] = [];
+    const have = new Set(crates[name]), add = refs.filter((r, i) => !have.has(r) && refs.indexOf(r) === i);
+    crates[name] = crates[name].concat(add); store.set('booth.crates', crates); renderCrateSel(name);
+    d.close(); toast(add.length + ' added to ' + name + (add.length < refs.length ? ' (' + (refs.length - add.length) + ' already there)' : '') + '.');
+  };
+  if (!d.open) d.showModal();
+}
+$('#slAll').addEventListener('click', () => { const all = sideList.every(e => slSel.has(e.k)); sideList.forEach(e => all ? slSel.delete(e.k) : slSel.add(e.k)); slDraw(); });
+$('#slCrate').addEventListener('click', () => { const ks = sideList.filter(e => slSel.has(e.k)).map(e => 'L|' + e.k); chooseCrate(ks, ks.length + ' side list song' + (ks.length === 1 ? '' : 's')); });
+let prevCrate = '';
+function crPreview(n) {
+  if (!n || !crates[n]) return toast('Pick a crate first.');
+  prevCrate = n; const r = crateResolve(n), L = $('#cvList'); L.replaceChildren();
+  $('#cvTitle').textContent = n;
+  $('#cvNote').textContent = crates[n].length + ' songs. ' + r.items.length + ' in your library' + (r.yt.length ? ', ' + r.yt.length + ' YouTube' : '') + (r.missing.length ? ', ' + r.missing.length + ' not found' : '') + '.';
+  r.items.forEach((it, i) => {
+    const row = document.createElement('div'); row.className = 'cvrow';
+    const nm = document.createElement('span'); nm.className = 'cvn'; nm.textContent = (i + 1) + '. ' + (it.title || it.name) + (it.artist ? ' — ' + it.artist : ''); nm.title = nm.textContent;
+    const mt = document.createElement('span'); mt.className = 'cvm'; mt.textContent = [it.bpm ? Math.round(it.bpm) + ' BPM' : '', it.key, it.grouping].filter(Boolean).join(' · ');
+    const pb = document.createElement('button'); pb.type = 'button'; pb.textContent = '▶'; pb.title = 'Preview in your headphones'; pb.setAttribute('aria-label', 'Preview ' + (it.title || it.name)); pb.onclick = () => PV.play(it); if (it.ghost) pb.disabled = true;
+    row.append(nm, mt, pb); L.append(row);
+  });
+  r.missing.forEach(m => { const row = document.createElement('div'); row.className = 'cvrow miss'; const nm = document.createElement('span'); nm.className = 'cvn'; nm.textContent = '✕ ' + m + ' (not in the library)'; row.append(nm); L.append(row); });
+  if (!L.children.length) L.innerHTML = '<div class="empty">This crate is empty.</div>';
+  const d = $('#crPrevDlg'); if (!d.open) d.showModal();
+}
+$('#crPrev').addEventListener('click', () => crPreview($('#crSel').value));
+$('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crSide').click(); });
+$('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
+
+/* ---------- in-app update (Windows app only) ---------- */
+const BOOTH_BUILD = 'v81';
+(async () => {
+  try {
+    const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
+    $('#updBox').hidden = false; $('#updVer').textContent = 'This is build ' + BOOTH_BUILD + (j.custom ? ' (installed through an update).' : '.');
+  } catch (e) {}
+})();
+async function updPost(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'X-Booth-Update': '1' }, body }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'The update failed.'); return j;
+}
+$('#updInstall').addEventListener('click', () => {
+  const f = document.createElement('input'); f.type = 'file'; f.accept = '.zip,application/zip';
+  f.onchange = async () => {
+    const file = f.files[0]; if (!file) return;
+    if (!confirm('Install the update from ' + file.name + '? Booth will restart and any music playing will stop.')) return;
+    try { const j = await updPost('/__update/install', file); toast('Updated: ' + j.files.join(', ') + '. Restarting…'); setTimeout(() => location.reload(), 1200); }
+    catch (e) { toast(e.message || 'The update failed.'); }
+  };
+  f.click();
+});
+$('#updReset').addEventListener('click', async () => {
+  if (!confirm('Go back to the version that came with the installer? Booth will restart.')) return;
+  try { await updPost('/__update/reset', ''); toast('Restarting…'); setTimeout(() => location.reload(), 800); } catch (e) { toast(e.message || 'Failed.'); }
+});
 
 let keyCapture = null;
 const keyName = k => (k ? ({ arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', ' ': 'Space' }[k] || k.toUpperCase()) : 'none');
