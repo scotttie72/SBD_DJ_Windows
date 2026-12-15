@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, shell, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, session, shell, powerSaveBlocker, screen } = require('electron');
 // Keep the music steady: do not slow the window when it is covered or in the background, and do not let Windows sleep while Booth is open.
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
@@ -38,7 +38,15 @@ async function createWindow() {
     icon: path.join(ROOT, 'icon-512.png'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith(origin + '/screen.html')) {
+      // The video screen: use the attached monitor in full screen when there is one, otherwise a normal window.
+      const ds = screen.getAllDisplays(), pr = screen.getPrimaryDisplay(), ext = ds.find(x => x.id !== pr.id);
+      const pos = ext ? { x: ext.bounds.x, y: ext.bounds.y, width: ext.bounds.width, height: ext.bounds.height, fullscreen: true } : { width: 960, height: 540 };
+      return { action: 'allow', overrideBrowserWindowOptions: Object.assign({ backgroundColor: '#000000', autoHideMenuBar: true, title: 'Booth video screen', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } }, pos) };
+    }
+    shell.openExternal(url); return { action: 'deny' };
+  });
 
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(origin)) { e.preventDefault(); shell.openExternal(url); } });
   // Run with a user gesture so the saved music folders reconnect on their own at launch.

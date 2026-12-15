@@ -9,7 +9,7 @@ const TYPES = {
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon'
 };
 
-const ALLOWED = new Set(['index.html', 'sw.js', 'manifest.webmanifest', 'remote.html', 'icon-192.png', 'icon-512.png', 'maskable-512.png']);
+const ALLOWED = new Set(['index.html', 'sw.js', 'manifest.webmanifest', 'remote.html', 'screen.html', 'icon-192.png', 'icon-512.png', 'maskable-512.png']);
 
 function startServer(root, preferredPort, hub) {
   const server = http.createServer((req, res) => {
