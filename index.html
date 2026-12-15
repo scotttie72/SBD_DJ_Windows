@@ -406,6 +406,11 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
 .smgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.smgrid label{display:grid;gap:2px;font-size:12px;color:var(--dim)}.smgrid input{min-width:0;width:100%}
 .smrow{display:flex;gap:6px;align-items:center}.smrow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 #colDlg,#smartDlg{max-width:min(520px,94vw)}
+.histwrap{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:12px;align-items:start}
+.histdays{display:grid;gap:4px;max-height:420px;overflow:auto}.histdays button{text-align:left}.histdays button.on{border-color:var(--ui);background:#1d2a3a}
+.histlist{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:6px;margin:8px 0}
+.histrow{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:8px;padding:4px 8px;border-bottom:1px solid #1d2027;font-size:13px}.histrow .ht,.histrow .hx{color:var(--dim)}.histrow .hn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:700px){.histwrap{grid-template-columns:minmax(0,1fr)}.histdays{max-height:160px}}
 /* video screens off: keep the player alive as a 2px dot so the music keeps playing */
 .deck{position:relative}
 .novid .screen:not([hidden]){position:absolute;right:0;bottom:0;width:2px;height:2px;min-height:0;max-height:none;aspect-ratio:auto;overflow:hidden;opacity:.02;pointer-events:none;border:0}
@@ -464,7 +469,8 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
   <div class="top">
     <h1>Booth</h1>
     <p>Two decks and a crossfader for YouTube and YouTube Music tracks.</p>
-    <button id="vidToggle" aria-pressed="true" style="margin-left:auto" title="Show or hide the video screens. The music keeps playing with the video hidden.">Video</button>
+    <span style="margin-left:auto;display:inline-flex;gap:6px;align-items:center"><select id="scrSrc" aria-label="Which deck the video screen shows" title="Which deck the extra video screen shows. Auto follows the crossfader."><option value="auto">Screen: Auto</option><option value="A">Screen: Deck A</option><option value="B">Screen: Deck B</option></select><button id="scrBtn" aria-pressed="false" title="Open the video on a second window or an attached monitor or projector. Local files show a black screen.">Video screen</button></span>
+    <button id="vidToggle" aria-pressed="true" title="Show or hide the video screens. The music keeps playing with the video hidden.">Video</button>
     <button id="stackToggle" aria-pressed="false" title="Stack Deck A above Deck B, each as a wide panel. Needs a wide window.">Stack decks</button>
     <button id="reqToggle" aria-pressed="true" title="Show or hide the side panel: requests, side list and Auto DJ">Side panel</button>
   </div>
@@ -651,6 +657,21 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
   </div>
   <section class="crate tools" id="tools" aria-label="Settings and tools">
     <div class="tabs" id="toolTabs" role="tablist"></div>
+  <section data-tab="History" class="tabpane crate" id="histPanel" aria-label="Play history by date">
+    <h2>History</h2>
+    <div class="histwrap">
+      <div id="histDays" class="histdays" role="listbox" aria-label="Dates"></div>
+      <div class="histmain">
+        <div class="row"><strong id="histTitle">Pick a date</strong></div>
+        <div id="histList" class="histlist"></div>
+        <div class="row">
+          <button id="histCopy">Copy</button><button id="histTxt">Download .txt</button><button id="histCsv">Download .csv</button><button id="histM3u">Download .m3u</button>
+          <button id="histCrate" title="Save this date's songs as a crate">Save as crate</button><button id="histDel">Delete this date</button>
+        </div>
+        <div class="status mono" id="histStat"></div>
+      </div>
+    </div>
+  </section>
   <section data-tab="Set list" class="tabpane crate" id="setPanel" aria-label="Set list">
     <h2>Set list</h2>
     <div class="status mono" id="setStat">Tracks are logged when they become audible in the mix.</div>
@@ -4147,6 +4168,7 @@ function logSet(d) {
   const it = d.local ? d.lp.current() : null;
   setLog.push({ t: Date.now(), deck: d.id, title: d.titleShown, bpm: d.bpm || 0, key: it && it.key || '', path: it ? it.path : '', vid: !d.local && d.vid ? d.vid : '' });
   if (setLog.length > 500) setLog.shift();
+  histAdd(setLog[setLog.length - 1]);
   store.set('booth.setlog', setLog); renderSet();
   reqAutoDone(d.titleShown || '', it); countPlay(it);
 }
@@ -4313,6 +4335,84 @@ $('#smSave').addEventListener('click', () => {
   const r = smRules(), ids = smMatch(r).map(x => x.id);
   smart[name] = r; store.set('booth.smart', smart); crates[name] = ids.map(refOf); store.set('booth.crates', crates); renderCrateSel(name); smDrawList(); toast('Saved crate ' + name + ' with ' + ids.length + ' songs.');
 });
+
+/* ---------- play history by date ---------- */
+const HIST_MAX = 50000;
+let history = store.get('booth.history', null);
+if (!Array.isArray(history)) { history = (store.get('booth.setlog', []) || []).slice(); store.set('booth.history', history); }
+let histDay = '';
+const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function histAdd(e) { history.push(e); if (history.length > HIST_MAX) history.shift(); store.set('booth.history', history); if ($('#histPanel') && !$('#histPanel').hidden) renderHist(); }
+const histOf = k => history.filter(e => dayKey(e.t) === k);
+function histRows(k) { return histOf(k).map((e, i) => (i + 1) + '. ' + hhmm(e.t) + '  ' + e.title + (e.bpm || e.key ? '  (' + [e.bpm ? Math.round(e.bpm) + ' BPM' : '', e.key].filter(Boolean).join(', ') + ')' : '')); }
+function renderHist() {
+  const days = {}; history.forEach(e => { const k = dayKey(e.t); days[k] = (days[k] || 0) + 1; });
+  const keys = Object.keys(days).sort().reverse(); if (!histDay || !days[histDay]) histDay = keys[0] || '';
+  const dl = $('#histDays'); dl.replaceChildren();
+  if (!keys.length) dl.innerHTML = '<div class="empty">Nothing played yet. Songs are added here as they play on a deck.</div>';
+  keys.forEach(k => {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'option'); b.setAttribute('aria-selected', String(k === histDay)); b.className = k === histDay ? 'on' : '';
+    const [y, m, d] = k.split('-').map(Number); b.textContent = new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) + '  ·  ' + days[k];
+    b.onclick = () => { histDay = k; renderHist(); }; dl.append(b);
+  });
+  const L = $('#histList'); L.replaceChildren();
+  const rows = histOf(histDay);
+  $('#histTitle').textContent = histDay ? 'Played on ' + histDay + ' (' + rows.length + ' tracks)' : 'Pick a date';
+  rows.forEach((e, i) => { const r = document.createElement('div'); r.className = 'histrow'; const t = document.createElement('span'); t.className = 'ht'; t.textContent = hhmm(e.t); const n = document.createElement('span'); n.className = 'hn'; n.textContent = (i + 1) + '. ' + e.title; n.title = e.title; const x = document.createElement('span'); x.className = 'hx'; x.textContent = [e.bpm ? Math.round(e.bpm) + ' BPM' : '', e.key, 'Deck ' + e.deck].filter(Boolean).join(' · '); r.append(t, n, x); L.append(r); });
+  $('#histStat').textContent = history.length + ' plays stored in total.';
+}
+const histNeed = () => histDay && histOf(histDay).length ? true : (toast('Pick a date first.'), false);
+$('#histCopy').addEventListener('click', () => { if (!histNeed()) return; const t = histRows(histDay).join('\n'); navigator.clipboard.writeText(t).then(() => toast('Copied.'), () => toast('Could not copy.')); });
+$('#histTxt').addEventListener('click', () => { if (histNeed()) download('booth-history-' + histDay + '.txt', histRows(histDay).join('\n') + '\n', 'text/plain'); });
+$('#histCsv').addEventListener('click', () => { if (histNeed()) download('booth-history-' + histDay + '.csv', '#,time,deck,title,bpm,key,file\n' + histOf(histDay).map((e, i) => [i + 1, hhmm(e.t), e.deck, e.title, e.bpm ? Math.round(e.bpm) : '', e.key, e.path || (e.vid ? 'https://youtu.be/' + e.vid : '')].map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n'), 'text/csv'); });
+$('#histM3u').addEventListener('click', () => { if (histNeed()) download('booth-history-' + histDay + '.m3u', '#EXTM3U\n' + histOf(histDay).map(e => '#EXTINF:-1,' + e.title + '\n' + (e.path || (e.vid ? 'https://youtu.be/' + e.vid : ''))).join('\n') + '\n', 'audio/x-mpegurl'); });
+$('#histCrate').addEventListener('click', () => {
+  if (!histNeed()) return; const refs = [], seen = new Set();
+  histOf(histDay).forEach(e => { const it = e.path && lib.find(x => x.path === e.path); const r = it ? 'L|' + trackKey(it) : null; if (r && !seen.has(r)) { seen.add(r); refs.push(r); } });
+  if (!refs.length) return toast('None of that date\'s songs are in your library right now.');
+  let name = 'Played ' + histDay, n = 2; while (crates[name]) name = 'Played ' + histDay + ' (' + n++ + ')';
+  crates[name] = refs; store.set('booth.crates', crates); renderCrateSel(name); toast('Saved crate ' + name + ' with ' + refs.length + ' songs.');
+});
+$('#histDel').addEventListener('click', () => { if (!histNeed()) return; if (!confirm('Delete the history for ' + histDay + '? This cannot be undone.')) return; history = history.filter(e => dayKey(e.t) !== histDay); store.set('booth.history', history); renderHist(); });
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#toolTabs')) setTimeout(renderHist, 0); });
+renderHist();
+
+/* ---------- video screen on a second monitor ---------- */
+const scrCh = 'BroadcastChannel' in window ? new BroadcastChannel('booth-screen') : null;
+let scrWin = null;
+const scrOpen = () => !!scrWin && !scrWin.closed;
+function scrPick() {
+  const v = $('#scrSrc').value, ok = d => d && !d.local && d.vid && d.ready;
+  if (v === 'A' || v === 'B') return ok(decks[v]) ? decks[v] : null;
+  const a = decks.A, b = decks.B, pl = d => ok(d) && d.player.getPlayerState() === 1;
+  if (pl(a) && pl(b)) return mix.xf < 0.5 ? a : b;
+  if (pl(a)) return a; if (pl(b)) return b;
+  if (ok(a) && ok(b)) return mix.xf < 0.5 ? a : b;
+  return ok(a) ? a : ok(b) ? b : null;
+}
+function scrSend() {
+  if (!scrCh) return;
+  if (!scrOpen()) { if ($('#scrBtn').getAttribute('aria-pressed') === 'true') { $('#scrBtn').setAttribute('aria-pressed', 'false'); } return; }
+  let m = { type: 'state', blank: true };
+  try { const d = scrPick(); if (d) m = { type: 'state', vid: d.vid, t: d.player.getCurrentTime() || 0, playing: d.player.getPlayerState() === 1, rate: d.player.getPlaybackRate ? d.player.getPlaybackRate() : 1 }; } catch (e) {}
+  scrCh.postMessage(m);
+}
+async function scrToggle() {
+  if (scrOpen()) { try { scrCh && scrCh.postMessage({ type: 'close' }); scrWin.close(); } catch (e) {} scrWin = null; $('#scrBtn').setAttribute('aria-pressed', 'false'); return; }
+  let f = 'popup,width=960,height=540,left=80,top=80';
+  try {
+    if (window.getScreenDetails) { const sd = await getScreenDetails(), o = sd.screens.find(x => !x.isPrimary); if (o) f = 'popup,left=' + o.availLeft + ',top=' + o.availTop + ',width=' + o.availWidth + ',height=' + o.availHeight; }
+  } catch (e) {}
+  scrWin = window.open('screen.html', 'boothscreen', f);
+  if (!scrWin) return toast('The video screen was blocked. Allow pop-ups for this page, then try again.');
+  $('#scrBtn').setAttribute('aria-pressed', 'true'); toast('Video screen open. Drag it to your monitor, then double-click it for full screen.');
+  setTimeout(scrSend, 800);
+}
+$('#scrBtn').addEventListener('click', scrToggle);
+$('#scrSrc').value = store.get('booth.scrsrc', 'auto'); $('#scrSrc').addEventListener('change', e => { store.set('booth.scrsrc', e.target.value); scrSend(); });
+if (scrCh) scrCh.onmessage = e => { if (e.data && e.data.type === 'hello') scrSend(); };
+every(scrSend, 500);
+window.addEventListener('pagehide', () => { try { if (scrOpen()) scrWin.close(); } catch (e) {} });
 
 let keyCapture = null;
 const keyName = k => (k ? ({ arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', ' ': 'Space' }[k] || k.toUpperCase()) : 'none');
