@@ -673,7 +673,7 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
         <div id="histList" class="histlist"></div>
         <div class="row">
           <button id="histCopy">Copy</button><button id="histTxt">Download .txt</button><button id="histCsv">Download .csv</button><button id="histM3u">Download .m3u</button>
-          <button id="histCrate" title="Save this date's songs as a crate">Save as crate</button><button id="histDel">Delete this date</button>
+          <button id="histCrate" title="Save this date's songs as a crate">Save as crate</button><button id="histDel">Delete this date</button><button id="vdjImp" title="Bring in play counts and play history from VirtualDJ">Import from VirtualDJ…</button>
         </div>
         <div class="status mono" id="histStat"></div>
       </div>
@@ -2947,7 +2947,8 @@ var playSeed = (() => {
   if (!v) { v = {}; (store.get('booth.setlog', []) || []).forEach(e => { if (e && e.path) v[e.path] = (v[e.path] || 0) + 1; }); store.set('booth.playseed', v); }
   return v;
 })();
-const playsOf = it => (plays[trackKey(it)] || 0) + (playSeed[it.path] || 0);
+var vdjPlays = store.get('booth.vdjplays', {});
+const playsOf = it => (plays[trackKey(it)] || 0) + (playSeed[it.path] || 0) + (vdjPlays[it.path] || 0);
 const COLS = [
   { k: 'title', h: 'Title', v: it => titleOf(it).toLowerCase(), cls: '' },
   { k: 'artist', h: 'Artist', v: it => (it.artist || it.albumArtist || '').toLowerCase(), cls: 'h-art' },
@@ -4465,7 +4466,7 @@ every(scrSend, 500);
 window.addEventListener('pagehide', () => { try { if (scrOpen()) scrWin.close(); } catch (e) {} });
 
 /* ---------- sync with another computer (merge through a shared file) ---------- */
-const SYNC_KEYS = ['booth.history', 'booth.setlog', 'booth.crates', 'booth.smart', 'booth.plays', 'booth.midi.profiles', 'booth.tracks', 'booth.hidden'];
+const SYNC_KEYS = ['booth.vdjplays', 'booth.history', 'booth.setlog', 'booth.crates', 'booth.smart', 'booth.plays', 'booth.midi.profiles', 'booth.tracks', 'booth.hidden'];
 function syncSnapshot() { const data = {}; SYNC_KEYS.forEach(k => { const v = store.get(k, null); if (v != null) data[k] = v; }); return { app: 'booth-sync', v: 1, saved: Date.now(), data }; }
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 function mergeKey(k, a, b) {
@@ -4478,7 +4479,7 @@ function mergeKey(k, a, b) {
     const d = new Set(); return out.filter(e => { const q = songId(e) + '|' + dayKey(e.t); if (d.has(q)) return false; d.add(q); return true; }).slice(-HIST_MAX);
   }
   if (k === 'booth.crates') { const o = {}; new Set([...Object.keys(a), ...Object.keys(b)]).forEach(n => { o[n] = [...new Set([].concat(a[n] || [], b[n] || []))]; }); return o; }
-  if (k === 'booth.plays') { const o = Object.assign({}, a); Object.keys(b).forEach(n => { o[n] = Math.max(o[n] || 0, b[n] || 0); }); return o; }
+  if (k === 'booth.plays' || k === 'booth.vdjplays') { const o = Object.assign({}, a); Object.keys(b).forEach(n => { o[n] = Math.max(o[n] || 0, b[n] || 0); }); return o; }
   if (k === 'booth.midi.profiles') { const o = Object.assign({}, a); Object.keys(b).forEach(n => { if (!o[n] || (b[n].saved || 0) > (o[n].saved || 0)) o[n] = b[n]; }); return o; }
   if (Array.isArray(a) && Array.isArray(b)) { const m = new Map(); a.concat(b).forEach(x => m.set(JSON.stringify(x), x)); return [...m.values()]; }
   if (isObj(a) && isObj(b)) return Object.assign({}, b, a);
@@ -4494,6 +4495,7 @@ function syncApply(remote) {
   if (out['booth.crates']) { mut(crates, out['booth.crates']); renderCrateSel($('#crSel').value); }
   if (out['booth.smart']) mut(smart, out['booth.smart']);
   if (out['booth.plays']) mut(plays, out['booth.plays']);
+  if (out['booth.vdjplays']) mut(vdjPlays, out['booth.vdjplays']);
   if (out['booth.tracks']) mut(tracksMem, out['booth.tracks']);
   if (out['booth.hidden']) { hiddenKeys.clear(); out['booth.hidden'].forEach(x => hiddenKeys.add(x)); }
   if (out['booth.midi.profiles']) { mut(profiles, out['booth.midi.profiles']); profFill(); }
@@ -4573,7 +4575,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v81';
+const BOOTH_BUILD = 'v82';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
@@ -4596,6 +4598,63 @@ $('#updInstall').addEventListener('click', () => {
 $('#updReset').addEventListener('click', async () => {
   if (!confirm('Go back to the version that came with the installer? Booth will restart.')) return;
   try { await updPost('/__update/reset', ''); toast('Restarting…'); setTimeout(() => location.reload(), 800); } catch (e) { toast(e.message || 'Failed.'); }
+});
+
+/* ---------- import from VirtualDJ (database XML for play counts, History .m3u for dated plays) ---------- */
+const vbase = p => String(p || '').split(/[\\/]/).pop().toLowerCase();
+function vdjIndex() {
+  const bySize = new Map(), byName = new Map();
+  lib.forEach(it => { if (it.ghost || !it.file) return; const b = (it.path.split('/').pop() || '').toLowerCase(); bySize.set(b + '|' + it.file.size, it); (byName.get(b) || byName.set(b, []).get(b)).push(it); });
+  return it => (p, size) => { const b = vbase(p); if (size && bySize.has(b + '|' + size)) return bySize.get(b + '|' + size); const l = byName.get(b); return l && l.length === 1 ? l[0] : null; };
+}
+function vdjXml(text, find) {
+  const doc = new DOMParser().parseFromString(text, 'text/xml'); if (doc.querySelector('parsererror')) throw new Error('That is not a readable VirtualDJ database.');
+  const out = {}; let songs = 0, hit = 0, miss = 0, played = 0;
+  doc.querySelectorAll('Song').forEach(sg => {
+    songs++; const inf = sg.querySelector('Infos'), pc = inf ? parseInt(inf.getAttribute('PlayCount') || '0', 10) : 0; if (!(pc > 0)) return; played++;
+    const it = find(sg.getAttribute('FilePath'), parseInt(sg.getAttribute('FileSize') || '0', 10)); if (!it) { miss++; return; } hit++; out[it.path] = Math.max(out[it.path] || 0, pc);
+  });
+  return { out, songs, played, hit, miss };
+}
+function vdjM3u(text, name, find) {
+  const L = text.split(/\r?\n/), res = []; let meta = null; const dm = name.match(/(\d{4})[-_.](\d{2})[-_.](\d{2})/);
+  L.forEach(line => {
+    if (line.startsWith('#EXTVDJ:')) { meta = {}; line.replace(/<(\w+)>([^<]*)<\/\1>/g, (m, k, v) => { meta[k.toLowerCase()] = v; return m; }); return; }
+    if (!line.trim() || line.startsWith('#')) return;
+    const m = meta || {}; meta = null;
+    let t = parseInt(m.lastplaytime || '0', 10) * 1000;
+    if (!t && dm) t = new Date(+dm[1], +dm[2] - 1, +dm[3], 20, 0, 0).getTime() + res.length * 60000;
+    if (!t) return;
+    const it = find(line.trim(), parseInt(m.filesize || '0', 10)), title = (m.artist ? m.artist + ' - ' : '') + (m.title || vbase(line).replace(/\.[^.]+$/, ''));
+    res.push({ t, deck: '', title: it ? (it.title || it.name) : title, bpm: 0, key: it ? it.key || '' : '', path: it ? it.path : line.trim(), vid: '' });
+  });
+  return res;
+}
+$('#vdjImp').addEventListener('click', () => {
+  const f = document.createElement('input'); f.type = 'file'; f.multiple = true; f.accept = '.xml,.m3u,.m3u8';
+  f.onchange = async () => {
+    const find = vdjIndex()(); const files = [...f.files]; if (!files.length) return;
+    if (!lib.some(x => !x.ghost && x.file)) return toast('Open your music folder first so songs can be matched.');
+    let msg = [], addH = [];
+    try {
+      for (const file of files) {
+        const text = await file.text();
+        if (/\.xml$/i.test(file.name)) {
+          const r = vdjXml(text, find); vdjPlays = Object.assign({}, r.out); store.set('booth.vdjplays', vdjPlays);
+          msg.push(r.hit + ' songs with VirtualDJ play counts matched' + (r.miss ? ', ' + r.miss + ' not found in this library' : '') + '.');
+        } else addH = addH.concat(vdjM3u(text, file.name, find));
+      }
+      if (addH.length) {
+        const seen = new Set(history.map(e => e.t + '|' + songId(e))), days = new Set(history.map(e => songId(e) + '|' + dayKey(e.t))); let n = 0;
+        addH.sort((a, b) => a.t - b.t).forEach(e => { const k = e.t + '|' + songId(e), d = songId(e) + '|' + dayKey(e.t); if (seen.has(k) || days.has(d)) return; seen.add(k); days.add(d); history.push(e); n++; });
+        history.sort((a, b) => a.t - b.t); if (history.length > HIST_MAX) history = history.slice(-HIST_MAX); store.set('booth.history', history); playedSet = null;
+        msg.push(n + ' plays added to History (' + (addH.length - n) + ' skipped as already there).');
+      }
+      renderHist(); try { renderLib(); } catch (e) {}
+      toast(msg.join(' ') || 'Nothing found in those files.');
+    } catch (e) { toast(e.message || 'Could not read those files.'); }
+  };
+  f.click();
 });
 
 let keyCapture = null;
