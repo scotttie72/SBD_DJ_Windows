@@ -103,7 +103,9 @@ input[type=text],input[type=number],input[type=password],select{background:var(-
 .title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
 .time{color:var(--dim);font-size:13px;flex:none}
 .screen{position:relative;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden;max-width:100%}
+.lvscreen{position:relative;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden;max-width:100%}
 .screen iframe,.screen>div{position:absolute;inset:0;width:100%;height:100%}
+.lvscreen iframe,.lvscreen>div{position:absolute;inset:0;width:100%;height:100%}
 .seek{width:100%;accent-color:var(--accent)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .row>button{flex:1 1 auto}
@@ -193,6 +195,8 @@ dl.map dd{margin:0;color:var(--dim)}
 .grp>summary button{padding:3px 10px}
 .grp .gb{display:grid;gap:6px;margin-top:8px}
 #libList{max-height:420px}
+.lvscreen video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+.novid .lvscreen{display:none}
 .localview{display:grid;gap:6px}
 .localview canvas{width:100%;height:110px;background:#0d0f13;border-radius:6px;cursor:pointer;display:block}
 .lvmeta{font-size:12px;color:var(--dim)}
@@ -235,6 +239,7 @@ input[type=text],input[type=number],input[type=password],input[type=search],sele
 .title{font-size:13px;color:#fff}
 .time{font-size:22px;color:var(--accent);text-shadow:0 0 12px color-mix(in srgb,var(--accent) 40%,transparent);letter-spacing:.02em}
 .screen{border-radius:3px;border:1px solid #000;aspect-ratio:16/8}
+.lvscreen{border-radius:3px;border:1px solid #000;aspect-ratio:16/8}
 .localview canvas{background:#000;border-radius:2px;border:1px solid #000}
 .localview .roll{height:84px}.localview .wave{height:64px}
 .tempo{background:#0d0e12;border:1px solid var(--line);border-radius:3px;padding:8px;gap:6px}
@@ -427,6 +432,7 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
 .shell:not(.stack) .dc{display:grid;gap:6px;align-content:start;min-width:0}
 .shell:not(.stack) .dc3{grid-column:1/-1}
 .shell:not(.stack) .dc1 .screen{aspect-ratio:16/9;width:100%}
+.shell:not(.stack) .dc1 .lvscreen{aspect-ratio:16/9;width:100%}
 .shell:not(.stack) .deck .jog{width:112px;height:112px}
 .shell:not(.stack) .deck .hot button{padding:5px 2px}
 .shell:not(.stack) .deck .row>button{padding:6px 4px;min-width:0}
@@ -461,6 +467,7 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
 .shell.stack .deck>header{grid-column:1/-1}
 .shell.stack .dc{display:grid;gap:8px;align-content:start;min-width:0}
 .shell.stack .dc .screen{max-height:230px;width:100%}
+.shell.stack .dc .lvscreen{max-height:230px;width:100%}
 .shell.stack .mixer{grid-template-columns:auto minmax(220px,1.3fr) minmax(0,1fr) minmax(0,1fr) auto;justify-items:stretch;align-items:center;gap:8px 18px;padding:8px 14px}
 .shell.stack .mixer h2{display:none}
 .shell.stack .mixer .faders{gap:14px}
@@ -611,7 +618,7 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
       </div>
     </details>
     <input type="file" id="fileFolder" webkitdirectory multiple hidden>
-    <input type="file" id="fileMulti"accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus" multiple hidden>
+    <input type="file" id="fileMulti"accept="audio/*,video/mp4,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.mp4,.m4v,.webm" multiple hidden>
     <div class="status mono" id="libStatus">Plays music from your device, offline. Draws a waveform and detects BPM on load.</div>
     <div class="tagp" id="tagPanel" hidden role="dialog" aria-label="Tag editor">
       <div class="row"><strong id="tagTitle">Tag editor</strong><span style="flex:1"></span><button id="tagPrev" aria-label="Previous track">◀</button><button id="tagNext" aria-label="Next track">▶</button><button id="tagClose" aria-label="Close tag editor">×</button></div>
@@ -936,6 +943,7 @@ const deckHTML = id => `
   </header>
   <div class="dc dc1">
   <div class="screen"><div id="yt-${id}"></div></div>
+  <div class="lvscreen" hidden></div>
   <div class="localview" hidden><canvas class="roll" width="1200" height="70" aria-label="Zoomed waveform with beat lines. Scroll to zoom."></canvas><canvas class="wave" width="1200" height="110" aria-label="Waveform. Click to seek."></canvas><div class="lvmeta" data-r="lvmeta"></div>
     <div class="eq" aria-label="Deck ${id} EQ and filter">
       <label>Low<input type="range" data-eq="lo" min="0" max="100" value="50" aria-label="Deck ${id} low EQ"></label>
@@ -2264,8 +2272,9 @@ setInterval(() => AE.meter(), 60);
 
 /* ---------- local files: folder library, waveform, BPM detection ---------- */
 function makeLocalPlayer(d) {
-  const a = new Audio(); a.preload = 'auto';
+  const a = document.createElement('video'); a.preload = 'auto'; a.playsInline = true; a.setAttribute('playsinline', ''); a.disablePictureInPicture = true;
   let state = -1, url = null, item = null;
+  a.addEventListener('loadedmetadata', () => { d.hasVideo = a.videoWidth > 0; lvShow(d); });
   a.addEventListener('play', () => { state = 1; });
   a.addEventListener('playing', () => { state = 1; });
   a.addEventListener('pause', () => { if (!a.ended && item) state = 2; });
@@ -2277,12 +2286,13 @@ function makeLocalPlayer(d) {
   return {
     load(it, play) {
       if (url) URL.revokeObjectURL(url);
-      item = it; url = URL.createObjectURL(it.file); a.src = url; a.load(); state = 5; AE.attach(d, a);
+      item = it; url = URL.createObjectURL(it.file); d.hasVideo = false; { const h = d.root.querySelector('.lvscreen'); if (h && !h.contains(a)) h.append(a); } a.src = url; a.load(); state = 5; AE.attach(d, a);
       if (play) { AE.wake(); a.play().catch(() => {}); }
     },
     current: () => item,
     setLoop: v => { a.loop = !!v; },
-    eject() { a.pause(); if (url) URL.revokeObjectURL(url); url = null; item = null; a.removeAttribute('src'); a.load(); state = -1; },
+    eject() { a.pause(); if (url) URL.revokeObjectURL(url); url = null; item = null; a.removeAttribute('src'); a.load(); state = -1; d.hasVideo = false; lvShow(d); },
+    url: () => url,
     playVideo() { AE.wake(); a.play().catch(() => {}); },
     pauseVideo() { a.pause(); },
     seekTo(t) { if (isFinite(t)) a.currentTime = Math.max(0, t); },
@@ -2297,12 +2307,13 @@ function makeLocalPlayer(d) {
   };
 }
 const isLocalRef = ref => !!(ref && ref.id && ref.id.startsWith('local:'));
+function lvShow(d) { const h = d.root.querySelector('.lvscreen'); if (h) h.hidden = !(d.local && d.hasVideo); }
 function setBackend(d, local) {
   if (local === d.local) return;
   try { if (d.ready) d.player.pauseVideo(); } catch (e) {}
   d.local = local; d.player = local ? d.lp : d.yt; d.ready = local ? true : d.ytReady;
   d.root.querySelector('.screen').hidden = local;
-  d.root.querySelector('.localview').hidden = !local;
+  d.root.querySelector('.localview').hidden = !local; lvShow(d);
   applyVol();
 }
 function localLoad(d, id, play) {
@@ -2736,7 +2747,7 @@ function pumpTags() {
 const labelOf = it => !it ? '' : it.artist && it.title ? it.artist + ' — ' + it.title : (it.title || it.name);
 
 const lib = [], libById = {}; let libN = 0;
-const AUDIO_EXT = /\.(mp3|m4a|aac|flac|wav|ogg|oga|opus|weba|webm|mp4)$/i;
+const AUDIO_EXT = /\.(mp3|m4a|aac|flac|wav|ogg|oga|opus|weba|webm|mp4|m4v)$/i;
 const yearOf = it => { const m = String(it.year || '').match(/(1[89]|20)\d\d/); return m ? m[0] : ''; };
 var hiddenKeys = new Set(store.get('booth.hidden', []));
 let libVer = 0, sortMemo = null;
@@ -2793,7 +2804,7 @@ function refreshGroupingFilter() {
   sel.disabled = !vals.length;
 }
 function addFiles(files) {
-  const arr = Array.from(files).filter(f => (f.type || '').startsWith('audio/') || AUDIO_EXT.test(f.name));
+  const arr = Array.from(files).filter(f => (f.type || '').startsWith('audio/') || (f.type || '').startsWith('video/') || AUDIO_EXT.test(f.name));
   const fresh = [], retag = [], have = new Map(lib.map(x => [x.path, x])); let revived = 0, changed = 0, added = 0;
   arr.forEach(f => {
     const path = relPaths.get(f) || f.webkitRelativePath || f.name;
@@ -4433,7 +4444,7 @@ const scrCh = 'BroadcastChannel' in window ? new BroadcastChannel('booth-screen'
 let scrWin = null;
 const scrOpen = () => !!scrWin && !scrWin.closed;
 function scrPick() {
-  const v = $('#scrSrc').value, ok = d => d && !d.local && d.vid && d.ready;
+  const v = $('#scrSrc').value, ok = d => d && ((!d.local && d.vid && d.ready) || (d.local && d.hasVideo && d.lp.url()));
   if (v === 'A' || v === 'B') return ok(decks[v]) ? decks[v] : null;
   const a = decks.A, b = decks.B, pl = d => ok(d) && d.player.getPlayerState() === 1;
   if (pl(a) && pl(b)) return mix.xf < 0.5 ? a : b;
@@ -4445,7 +4456,8 @@ function scrSend() {
   if (!scrCh) return;
   if (!scrOpen()) { if ($('#scrBtn').getAttribute('aria-pressed') === 'true') { $('#scrBtn').setAttribute('aria-pressed', 'false'); } return; }
   let m = { type: 'state', blank: true };
-  try { const d = scrPick(); if (d) m = { type: 'state', vid: d.vid, t: d.player.getCurrentTime() || 0, playing: d.player.getPlayerState() === 1, rate: d.player.getPlaybackRate ? d.player.getPlaybackRate() : 1 }; } catch (e) {}
+  try { const d = scrPick(); if (d && d.local) m = { type: 'state', file: d.lp.url(), t: d.player.getCurrentTime() || 0, playing: d.player.getPlayerState() === 1, rate: d.player.getPlaybackRate() };
+    else if (d) m = { type: 'state', vid: d.vid, t: d.player.getCurrentTime() || 0, playing: d.player.getPlayerState() === 1, rate: d.player.getPlaybackRate ? d.player.getPlaybackRate() : 1 }; } catch (e) {}
   scrCh.postMessage(m);
 }
 async function scrToggle() {
@@ -4575,7 +4587,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v82';
+const BOOTH_BUILD = 'v83';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;

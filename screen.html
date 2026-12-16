@@ -9,6 +9,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:syste
 #hint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000a;color:#cfd6e2;padding:8px 14px;border-radius:8px;font-size:14px;transition:opacity .6s}
 </style></head><body>
 <div id="p"></div>
+<video id="v" muted playsinline style="position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000" hidden></video>
 <div id="cover">Booth</div>
 <div id="hint">Double-click for full screen. Esc closes this window.</div>
 <script>
@@ -18,8 +19,19 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:syste
   setTimeout(function () { document.getElementById('hint').style.opacity = 0; }, 5000);
   document.addEventListener('dblclick', function () { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(function () {}); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !document.fullscreenElement) window.close(); });
+  var vid = document.getElementById('v'), curFile = '';
+  function applyFile(m) {
+    try { if (player && ready) player.pauseVideo(); } catch (e) {} cur = '';
+    vid.hidden = false; cover.hidden = true;
+    if (curFile !== m.file) { curFile = m.file; vid.src = m.file; vid.load(); }
+    if (Math.abs(vid.currentTime - (m.t || 0)) > 0.6) { try { vid.currentTime = m.t || 0; } catch (e) {} }
+    if (m.rate) vid.playbackRate = m.rate;
+    if (m.playing && vid.paused) vid.play().catch(function () {}); else if (!m.playing && !vid.paused) vid.pause();
+  }
   function apply(m) {
-    last = m; if (!ready || !m) return;
+    last = m; if (m && m.file) return applyFile(m);
+    if (!vid.hidden) { vid.pause(); vid.hidden = true; curFile = ''; }
+    if (!ready || !m) return;
     if (m.blank || !m.vid) { cover.hidden = false; try { player.pauseVideo(); } catch (e) {} return; }
     cover.hidden = false;
     if (cur !== m.vid) {
