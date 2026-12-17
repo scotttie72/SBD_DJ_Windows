@@ -22,6 +22,11 @@ button{font:inherit;font-weight:700;letter-spacing:.1em;text-transform:uppercase
 button:disabled{opacity:.5}
 .msg{min-height:1.4em;font-size:15px}
 .msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+h3{margin:8px 0 0;font-size:15px;letter-spacing:.08em;text-transform:uppercase}
+#popList{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+#popList li{display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+#popList .s{flex:1;min-width:0;overflow-wrap:anywhere}#popList .n{color:var(--dim);font-size:13px;white-space:nowrap}
+#popList button{min-height:44px;min-width:44px;padding:0 12px;letter-spacing:0}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -36,6 +41,7 @@ button:disabled{opacity:.5}
     <button id="send" type="submit">Send request</button>
     <div class="msg" id="msg" role="status" aria-live="polite"></div>
   </form>
+  <section id="pop" hidden aria-labelledby="popH"><h3 id="popH">Already requested</h3><p>Tap + to vote for a song you also want to hear.</p><ul id="popList"></ul></section>
   <p id="closed" hidden>Requests are closed right now.</p>
 </main>
 <script>
@@ -52,8 +58,22 @@ $('#f').addEventListener('submit', async e => {
     if (r.ok) { m.className = 'msg ok'; m.textContent = 'Sent! Thanks. You can send another in a few seconds.'; $('#song').value = ''; }
     else { m.className = 'msg bad'; m.textContent = j.error || 'Could not send. Try again.'; }
   } catch (err) { m.className = 'msg bad'; m.textContent = 'Could not reach the DJ. Check your Wi-Fi.'; }
-  setTimeout(() => { b.disabled = false; }, 3000);
+  setTimeout(() => { b.disabled = false; }, 3000); loadPop();
 });
+const voted = (() => { try { return new Set(JSON.parse(localStorage.getItem('booth.guestvotes') || '[]')); } catch (e) { return new Set(); } })();
+async function loadPop() {
+  try {
+    const l = await (await fetch('/guest/list')).json(), ul = $('#popList'); ul.replaceChildren(); $('#pop').hidden = !l.length;
+    l.forEach(x => {
+      const li = document.createElement('li'), s = document.createElement('span'), n = document.createElement('span'), b = document.createElement('button');
+      s.className = 's'; s.textContent = x.song; n.className = 'n'; n.textContent = x.votes + (x.votes === 1 ? ' vote' : ' votes');
+      b.type = 'button'; b.textContent = voted.has(x.id) ? '✓' : '+'; b.disabled = voted.has(x.id); b.setAttribute('aria-label', 'Vote for ' + x.song);
+      b.onclick = async () => { b.disabled = true; try { const r = await fetch('/guest/vote', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: x.id }) }); const j = await r.json().catch(() => ({})); if (r.ok || r.status === 409) { voted.add(x.id); try { localStorage.setItem('booth.guestvotes', JSON.stringify([...voted].slice(-200))); } catch (e) {} } else { $('#msg').className = 'msg bad'; $('#msg').textContent = j.error || 'Could not vote.'; b.disabled = false; return; } } catch (e) { b.disabled = false; return; } loadPop(); };
+      li.append(s, n, b); ul.append(li);
+    });
+  } catch (e) {}
+}
+loadPop(); setInterval(loadPop, 12000);
 </script>
 </body>
 </html>

@@ -12,6 +12,9 @@ const LOOPBACK = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
 function createHub(appRoot, lanPort) {
   let pin = '', lan = null, lanActual = 0, guestOn = false;
   const guestHits = new Map();
+  let gopts = { perHour: 5, gap: 15, block: [] }, glist = [];
+  const gvotes = new Map(), voteAt = new Map();
+  const nz = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   let state = 'null', library = '[]';
   const phones = new Set(), hosts = new Set(), fails = new Map();
 
@@ -37,8 +40,9 @@ function createHub(appRoot, lanPort) {
     return out;
   };
 
-  async function configure(wantOn, newPin, guest) {
+  async function configure(wantOn, newPin, guest, opts) {
     pin = String(newPin || '').replace(/\D/g, ''); guestOn = !!guest;
+    if (opts && typeof opts === 'object') gopts = { perHour: Math.max(1, Math.min(50, parseInt(opts.perHour, 10) || 5)), gap: Math.max(0, Math.min(600, parseInt(opts.gap, 10) || 0)), block: (Array.isArray(opts.block) ? opts.block : []).map(nz).filter(Boolean).slice(0, 200) };
     if (pin.length < 4) wantOn = false;
     if (wantOn && !lan) await startLan();
     else if (!wantOn && lan) stopLan();
@@ -85,16 +89,29 @@ function createHub(appRoot, lanPort) {
     if (p === '/guest/request' && req.method === 'POST') {
       if (!guestOn) return json(res, 403, { error: 'Requests are closed right now.' });
       if (!hosts.size) return json(res, 503, { error: 'The DJ is not ready right now.' });
-      const ip = req.socket.remoteAddress, now = Date.now(), h = (guestHits.get(ip) || []).filter(t => now - t < 600000);
-      if (h.length && now - h[h.length - 1] < 15000) return json(res, 429, { error: 'Please wait a few seconds before sending another.' });
-      if (h.length >= 8) return json(res, 429, { error: 'That is plenty for now. Ask the DJ in person.' });
+      const ip = req.socket.remoteAddress, now = Date.now(), h = (guestHits.get(ip) || []).filter(t => now - t < 3600000);
+      if (h.length && now - h[h.length - 1] < gopts.gap * 1000) return json(res, 429, { error: 'Please wait a few seconds before sending another.' });
+      if (h.length >= gopts.perHour) return json(res, 429, { error: 'That is plenty for now. Ask the DJ in person.' });
       let b; try { b = JSON.parse(await readBody(req, 2000)); } catch (e) { return json(res, 400, { error: 'Bad request' }); }
       const clean = (v, n) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
       const song = clean(b.song, 120), from = clean(b.from, 30);
       if (song.length < 2) return json(res, 400, { error: 'Type a song and artist first.' });
+      { const padded = ' ' + nz(song) + ' '; if (gopts.block.some(t => padded.includes(' ' + t + ' '))) return json(res, 403, { error: 'Sorry, the DJ is not able to play that one tonight. Try another!' }); }
       h.push(now); guestHits.set(ip, h);
       hosts.forEach(r => send(r, 'guest', JSON.stringify({ song, from })));
       return json(res, 200, { ok: true });
+    }
+    if (p === '/guest/list' && req.method === 'GET') return json(res, 200, guestOn ? glist.slice(0, 12) : []);
+    if (p === '/guest/vote' && req.method === 'POST') {
+      if (!guestOn || !hosts.size) return json(res, 403, { error: 'Requests are closed right now.' });
+      const ip = req.socket.remoteAddress, now = Date.now(); if (now - (voteAt.get(ip) || 0) < 1500) return json(res, 429, { error: 'Slow down a little.' }); voteAt.set(ip, now);
+      let b; try { b = JSON.parse(await readBody(req, 500)); } catch (e) { return json(res, 400, { error: 'Bad request' }); }
+      const id = String(b.id || ''), it = glist.find(x => x.id === id); if (!it) return json(res, 404, { error: 'That request is no longer on the list.' });
+      const seen = gvotes.get(ip) || new Set(); if (seen.has(id)) return json(res, 409, { error: 'You already voted for that one.' });
+      if (seen.size >= 30) return json(res, 429, { error: 'That is plenty of votes for now.' });
+      seen.add(id); gvotes.set(ip, seen); it.votes = (it.votes || 1) + 1;
+      hosts.forEach(r => send(r, 'gvote', JSON.stringify({ id })));
+      return json(res, 200, { ok: true, votes: it.votes });
     }
     if (!['/auth', '/events', '/library', '/cmd'].includes(p)) { res.writeHead(404); return res.end(); }
     const given = req.headers['x-pin'] || u.searchParams.get('pin');
@@ -120,7 +137,8 @@ function createHub(appRoot, lanPort) {
       if (p === '/host/commands' && req.method === 'GET') { sse(req, res, hosts); send(res, 'status', status()); broadcastStatus(); return; }
       if (p === '/host/state' && req.method === 'POST') { state = await readBody(req, 100000); phones.forEach(r => send(r, 'state', state)); res.writeHead(204); return res.end(); }
       if (p === '/host/library' && req.method === 'POST') { library = await readBody(req, 8e6); phones.forEach(r => send(r, 'library', '1')); res.writeHead(204); return res.end(); }
-      if (p === '/host/config' && req.method === 'POST') { const c = JSON.parse(await readBody(req, 2000)); return json(res, 200, await configure(!!c.enabled, c.pin, !!c.guest)); }
+      if (p === '/host/config' && req.method === 'POST') { const c = JSON.parse(await readBody(req, 2000)); return json(res, 200, await configure(!!c.enabled, c.pin, !!c.guest, c.opts)); }
+      if (p === '/host/guestlist' && req.method === 'POST') { const a = JSON.parse(await readBody(req, 30000)); glist = (Array.isArray(a) ? a : []).slice(0, 30).map(x => ({ id: String(x.id).slice(0, 40), song: String(x.song || '').slice(0, 120), votes: Math.max(1, Math.min(999, parseInt(x.votes, 10) || 1)) })); res.writeHead(204); return res.end(); }
     } catch (e) { return json(res, 400, { error: String(e.message || e) }); }
     res.writeHead(404); res.end();
   }

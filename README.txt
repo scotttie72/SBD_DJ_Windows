@@ -15,8 +15,14 @@ WHAT TO DO
 Windows warns that the app is not code-signed: choose More info, then Run anyway.
 Android: open the .apk on the phone and allow installs from that source. It is a debug build.
 
-TO UPDATE LATER: replace index.html, sw.js, manifest.webmanifest, remote.html and guest.html in the repository with newer copies
-(open the file on GitHub, use the pencil icon or Add file > Upload files with the same name), then run the workflow again.
+TO UPDATE LATER (Windows app, no uninstall needed)
+ Easiest: replace the files in the repository with the newer ones, run the workflow again, and download booth-windows.
+ Then EITHER
+   a) Run the new installer (the one named Booth Setup ... .exe) straight over the old copy. It upgrades in place and keeps your
+      crates, history and mappings. (The portable .exe and the .zip are separate copies and do not install anything.)
+   b) For most updates you do not even need the installer: in Booth open the Sync tab, press Install update, and choose the new
+      booth-native-flat.zip. Booth swaps in the new screens and restarts itself. "Use the installed version" goes back.
+ Changes to main.js, server.js, remote.js or guest.html need the installer in (a). The guest vote, per-guest limit and do-not-play features are in remote.js and guest.html, so install this release with the installer once.
 
 PHONE REMOTE (Windows app only): in the Booth window tick "Allow phone remote on this Wi-Fi network", pick a PIN,
 open the shown address on your phone's browser on the same Wi-Fi, and type the PIN.

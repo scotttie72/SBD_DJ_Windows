@@ -374,10 +374,11 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
 /* now playing bar: stays at the top while you scroll the library */
 .nowbar{position:sticky;top:0;z-index:30;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:6px 0;background:#0b0c0fee;backdrop-filter:blur(4px)}
 .app>.nowbar{order:0}
-.nb{--c:var(--deck-a);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:center;background:linear-gradient(#15171c,#101115);border:1px solid var(--line);border-left:3px solid var(--c);border-radius:4px;padding:5px 10px;position:relative;overflow:hidden}
+.nb{--c:var(--deck-a);display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:2px 10px;align-items:center;background:linear-gradient(#15171c,#101115);border:1px solid var(--line);border-left:3px solid var(--c);border-radius:4px;padding:5px 10px;position:relative;overflow:hidden}
 .nb.b{--c:var(--deck-b)}
 .nbd{width:22px;height:22px;border-radius:4px;background:var(--c);color:#0d0f13;display:grid;place-items:center;font-size:13px}
 .nbt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}
+.nbb{min-width:44px;height:30px;padding:0 10px;border-radius:5px;border:1px solid var(--c);background:#0d0f13;color:var(--c);font-weight:700;line-height:1;cursor:pointer}.nbb:hover{background:var(--c);color:#0d0f13}.nbb:disabled{opacity:.35;cursor:default}.nb.idle .nbb{opacity:.7}
 .nbm{font-family:var(--font-num);font-size:18px;color:var(--c);font-variant-numeric:tabular-nums;white-space:nowrap}
 .nbp{grid-column:1/-1;height:3px;background:#22262e;border-radius:2px;overflow:hidden;display:block}
 .nbp u{display:block;height:100%;width:0;background:var(--c);text-decoration:none}
@@ -422,6 +423,9 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
 .cvn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cvm{color:var(--dim);font-size:12px}
 #crPrevDlg{width:min(680px,94vw)}#crPickDlg{max-width:min(440px,94vw)}#crPickDlg label{display:grid;gap:3px;margin:8px 0}
 .rqb input.slsel{margin:0 2px;align-self:center}
+#panicBtn.panic{background:#7a1c1c;border-color:#c33;color:#fff}#panicBtn.panic:hover{background:#9a2424}
+#gigLock[aria-pressed="true"]{background:#8a5a00;border-color:#e0a43a;color:#fff}
+body.giglock #tagBtn{opacity:.5}
 /* video screens off: keep the player alive as a 2px dot so the music keeps playing */
 .deck{position:relative}
 .novid .screen:not([hidden]){position:absolute;right:0;bottom:0;width:2px;height:2px;min-height:0;max-height:none;aspect-ratio:auto;overflow:hidden;opacity:.02;pointer-events:none;border:0}
@@ -484,12 +488,14 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
     <p>Two decks and a crossfader for YouTube and YouTube Music tracks.</p>
     <span style="margin-left:auto;display:inline-flex;gap:6px;align-items:center"><select id="scrSrc" aria-label="Which deck the video screen shows" title="Which deck the extra video screen shows. Auto follows the crossfader."><option value="auto">Screen: Auto</option><option value="A">Screen: Deck A</option><option value="B">Screen: Deck B</option></select><button id="scrBtn" aria-pressed="false" title="Open the video on a second window or an attached monitor or projector. Local files show a black screen.">Video screen</button></span>
     <button id="vidToggle" aria-pressed="true" title="Show or hide the video screens. The music keeps playing with the video hidden.">Video</button>
+    <button id="gigLock" aria-pressed="false" title="Gig lock: stops you loading over or ejecting a playing deck, and blocks deleting or editing things, until you turn it off.">Gig lock</button>
+    <button id="panicBtn" class="panic" title="Fade everything out and stop all decks, the sampler and Auto DJ in a third of a second.">Panic stop</button>
     <button id="stackToggle" aria-pressed="false" title="Stack Deck A above Deck B, each as a wide panel. Needs a wide window.">Stack decks</button>
     <button id="reqToggle" aria-pressed="true" title="Show or hide the side panel: requests, side list and Auto DJ">Side panel</button>
   </div>
   <div class="nowbar" id="nowBar" aria-label="Now playing">
-    <div class="nb a" data-nb="A"><b class="nbd">A</b><span class="nbt">No track loaded</span><span class="nbm"></span><i class="nbp"><u></u></i></div>
-    <div class="nb b" data-nb="B"><b class="nbd">B</b><span class="nbt">No track loaded</span><span class="nbm"></span><i class="nbp"><u></u></i></div>
+    <div class="nb a" data-nb="A"><b class="nbd">A</b><span class="nbt">No track loaded</span><span class="nbm"></span><button type="button" class="nbb" data-nbp="A" aria-label="Play deck A" title="Play or pause deck A" disabled>▶</button><i class="nbp"><u></u></i></div>
+    <div class="nb b" data-nb="B"><b class="nbd">B</b><span class="nbt">No track loaded</span><span class="nbm"></span><button type="button" class="nbb" data-nbp="B" aria-label="Play deck B" title="Play or pause deck B" disabled>▶</button><i class="nbp"><u></u></i></div>
   </div>
   <div class="banner" id="fileBanner" hidden>
     You opened this as a local file. YouTube refuses to play embeds from <code>file://</code>. In this folder run <code>python3 -m http.server 8000</code>, then open <code>http://localhost:8000/booth.html</code>.
@@ -789,6 +795,8 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
     <div class="row" style="margin-top:6px">
       <label style="display:flex;gap:8px;align-items:center" title="Guests on the same Wi-Fi can open a simple page and send you song requests. They can do nothing else and need no PIN."><input type="checkbox" id="guestOn"> Let guests send song requests</label>
     </div>
+    <div class="row" style="margin-top:6px"><label class="mini">Requests per guest per hour <input type="number" id="gPer" min="1" max="50" style="width:70px"></label><label class="mini">Seconds between requests <input type="number" id="gGap" min="0" max="600" style="width:70px"></label></div>
+    <label class="mini" style="display:grid;gap:3px;margin-top:6px">Do not play (one per line, a song or artist; guests who ask for it are told no)<textarea id="gBlock" rows="3" placeholder="Chicken Dance&#10;Macarena"></textarea></label>
     <div class="status mono" id="guestUrl" hidden></div>
     <canvas id="guestQr" hidden aria-label="QR code for the guest request page"></canvas>
     <p class="keys" style="margin:0">On your phone, connected to the same Wi-Fi, open the address above in a browser and type the PIN. The first time, Windows asks to allow Booth through the firewall. Choose Private networks.</p>
@@ -823,6 +831,10 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
     <div class="row"><button id="syncPick">Choose sync file…</button><button id="syncNow">Sync now</button><label class="mini"><input type="checkbox" id="syncAuto"> Sync when Booth starts</label></div>
     <div class="row"><button id="syncSave">Save a copy…</button><button id="syncLoad">Merge from a file…</button></div>
     <div class="status mono" id="syncStat" aria-live="polite">No sync file chosen yet.</div>
+    <h2>Backups</h2>
+    <p class="mini">Pick a folder (a USB stick or a cloud folder is best) and Booth saves a dated backup file of your crates, history, play counts, smart crates, cue points, controller mappings and settings. It keeps the newest 14. Your music files and folder links are not in it.</p>
+    <div class="row"><button id="bkPick">Choose backup folder…</button><button id="bkNow">Back up now</button><button id="bkRestore">Restore from a backup…</button><label class="mini"><input type="checkbox" id="bkAuto"> Back up once a day when Booth starts</label></div>
+    <div class="status mono" id="bkStat" aria-live="polite">No backup folder chosen yet.</div>
     <div id="updBox" hidden>
       <h2>Install an update</h2>
       <p class="mini" id="updVer"></p>
@@ -861,7 +873,7 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
     <div class="row"><input type="text" id="reqWho" placeholder="From (optional)" aria-label="Who requested it" autocomplete="off" style="flex:1 1 100px"><button type="submit">Add</button></div>
   </form>
   <div class="rqlist" id="reqList"></div>
-  <div class="row"><button id="reqCopy">Copy</button><button id="reqClearDone">Clear played</button><button id="reqClearAll">Clear all</button></div>
+  <div class="row"><button id="reqCopy">Copy</button><button id="reqSort" title="Put the most-requested songs first">Sort by votes</button><button id="reqClearDone">Clear played</button><button id="reqClearAll">Clear all</button></div>
   <div class="nsr" id="nsr">
     <h3>NoSongRequests</h3>
     <div class="rqw">Copy your request list from NoSongRequests and paste it here.</div>
@@ -1083,7 +1095,7 @@ function makeDeck(id) {
     if (a === 'tap') return tap(d);
     if (a === 'sync') return sync(d);
     if (a === 'load') return loadFromInput(d);
-    if (a === 'eject') return eject(d);
+    if (a === 'eject') return gigOk(d, 'eject it') && eject(d);
     if (a === 'bjm') return beatJump(d, -4);
     if (a === 'bjp') return beatJump(d, 4);
     if (a === 'grid') return gridHere(d);
@@ -1169,7 +1181,8 @@ function loadFromInput(d) {
   inp.value = '';
   loadRef(d, ref);
 }
-function loadRef(d, ref) {
+function loadRef(d, ref, remote) {
+  if (!gigOk(d, 'load another track', remote)) return;
   if (!isLocalRef(ref) && !d.ytReady) { d.pending = ref; toast('Player is starting. Deck ' + d.id + ' will load in a moment. YouTube needs an internet connection.'); return; }
   cueRef(d, ref);
   if (ref.id && !isLocalRef(ref)) addCrate(ref.id);
@@ -1469,6 +1482,7 @@ try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = new Med
 document.addEventListener('visibilitychange', () => { try { if (AE.ctx && AE.ctx.state === 'suspended' && bgDeckBusy()) AE.ctx.resume().catch(() => {}); } catch (e) {} });
 
 /* now playing bar */
+document.querySelectorAll('.nbb').forEach(b => b.addEventListener('click', () => { const d = decks[b.dataset.nbp]; if (d && d.ready) togglePlay(d); }));
 setInterval(() => {
   for (const id of ['A', 'B']) {
     const el = document.querySelector('.nb[data-nb="' + id + '"]'), d = decks[id]; if (!el || !d) continue;
@@ -1481,6 +1495,7 @@ setInterval(() => {
     if (tt.textContent !== title) tt.textContent = title;
     if (mm.textContent !== txt) mm.textContent = txt;
     el.querySelector('.nbp u').style.width = loaded ? Math.min(100, t / dur * 100).toFixed(1) + '%' : '0';
+    { const bb = el.querySelector('.nbb'), lbl = playing ? '❚❚' : '▶'; if (bb.textContent !== lbl) { bb.textContent = lbl; bb.setAttribute('aria-label', (playing ? 'Pause deck ' : 'Play deck ') + id); } bb.disabled = !loaded; }
     el.classList.toggle('idle', !loaded); el.classList.toggle('live', loaded && playing);
     el.classList.toggle('low', loaded && playing && left <= 30);
   }
@@ -3233,7 +3248,7 @@ function remoteExec(c) {
     case 'bjump': return d && num(c.n) !== null && beatJump(d, Math.max(-16, Math.min(16, c.n)));
     case 'autoskip': return $('#adjSkip').click();
     case 'fadesecs': { const s = $('#fadeSecs'); s.value = String(c.v); return s.dispatchEvent(new Event('change')); }
-    case 'load': return d && validId(c.id) && loadRef(d, { id: c.id });
+    case 'load': return d && validId(c.id) && loadRef(d, { id: c.id }, true);
     case 'autostart': return Array.isArray(c.ids) && autoFrom(c.ids.filter(validId).slice(0, 1000), true);
   }
 }
@@ -3330,9 +3345,9 @@ function remotePushLib(now) {
 }
 async function remoteApply() {
   const pin = $('#remotePin').value.replace(/\D/g, ''), en = $('#remoteOn').checked, gu = $('#guestOn').checked;
-  store.set('booth.remotePin', pin); store.set('booth.remoteOn', en); store.set('booth.guestOn', gu);
+  store.set('booth.remotePin', pin); store.set('booth.remoteOn', en); store.set('booth.guestOn', gu); store.set('booth.gper', $('#gPer').value); store.set('booth.ggap', $('#gGap').value); store.set('booth.gblock', $('#gBlock').value);
   try {
-    const r = await fetch('/host/config', { method: 'POST', body: JSON.stringify({ enabled: en, pin, guest: gu }) }), j = await r.json();
+    const r = await fetch('/host/config', { method: 'POST', body: JSON.stringify({ enabled: en, pin, guest: gu, opts: { perHour: +$('#gPer').value || 5, gap: +$('#gGap').value, block: $('#gBlock').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean) } }) }), j = await r.json();
     remote.on = !!j.enabled; remote.last = '';
     $('#remoteUrl').textContent = j.enabled ? (j.urls.length ? j.urls.join('   ') : 'Enabled, but no network address was found.') : (en ? 'Choose a PIN with at least 4 digits.' : 'Off');
     if (j.enabled) remotePushLib(true);
@@ -3356,14 +3371,17 @@ async function remoteInit() {
   if (!pin) { pin = String(Math.floor(1000 + Math.random() * 9000)); store.set('booth.remotePin', pin); }
   $('#remotePin').value = pin; $('#remoteOn').checked = store.get('booth.remoteOn', false);
   $('#guestOn').checked = store.get('booth.guestOn', false);
+  $('#gPer').value = store.get('booth.gper', 5) || 5; $('#gGap').value = store.get('booth.ggap', 15); $('#gBlock').value = store.get('booth.gblock', '');
+  ['gPer', 'gGap', 'gBlock'].forEach(i => $('#' + i).addEventListener('change', remoteApply)); guestHub = true; reqSave();
   $('#remoteOn').addEventListener('change', remoteApply); $('#remotePin').addEventListener('change', remoteApply); $('#guestOn').addEventListener('change', remoteApply);
   const es = new EventSource('/host/commands');
   es.addEventListener('cmd', e => { try { remoteExec(JSON.parse(e.data)); } catch (err) {} });
   es.addEventListener('guest', e => {
     try { const g = JSON.parse(e.data); const text = String(g.song || '').slice(0, 140); if (!text) return;
-      if (reqAdd(text, g.from ? String(g.from).slice(0, 30) : 'Guest')) { toast('New request: ' + text); if ($('#shell').classList.contains('noreq')) reqShow(true); }
+      if (reqAdd(text, g.from ? String(g.from).slice(0, 30) : 'Guest', '', true)) { toast('New request: ' + text); if ($('#shell').classList.contains('noreq')) reqShow(true); }
     } catch (err) {}
   });
+  es.addEventListener('gvote', e => { try { const v = JSON.parse(e.data), r = reqs.find(x => String(x.id) === String(v.id)); if (r && !r.done) { r.votes = (r.votes || 1) + 1; reqSave(); renderReq(); } } catch (err) {} });
   es.addEventListener('status', e => { const s = JSON.parse(e.data); $('#remotePhones').textContent = s.phones ? s.phones + (s.phones > 1 ? ' phones' : ' phone') + ' connected' : 'No phone connected'; });
   setInterval(remotePush, 250);
   remoteApply();
@@ -3705,7 +3723,7 @@ $('#crNew').addEventListener('click', () => {
 $('#crSaveQ').addEventListener('click', () => saveCrateAs(auto.queue.slice()));
 $('#crSaveL').addEventListener('click', () => saveCrateAs(libTargets()));
 $('#crSel').addEventListener('change', e => { $('#crName').value = e.target.value; });
-$('#crDel').addEventListener('click', () => { const n = $('#crSel').value; if (!n) return; delete crates[n]; store.set('booth.crates', crates); renderCrateSel(); });
+$('#crDel').addEventListener('click', () => { const n = $('#crSel').value; if (!n || !gigOpen('delete a crate')) return; delete crates[n]; store.set('booth.crates', crates); renderCrateSel(); });
 /* resolve a crate against the library, and say which songs are missing */
 function crateResolve(n) {
   const byKey = {}, byName = {}; lib.forEach(it => { byKey[trackKey(it)] = it; byName[normStem(it.path.split('/').pop() || '')] = it; });
@@ -3801,7 +3819,11 @@ function reqFillGrp(sel, cur) {
   if (cur && !gs.includes(cur)) add(cur, cur);
   sel.value = cur || ''; sel.disabled = !gs.length && !cur;
 }
-function reqSave() { store.set('booth.requests', reqs); }
+let guestHub = false, guestPushT = 0;
+function reqSave() {
+  store.set('booth.requests', reqs);
+  if (guestHub) { clearTimeout(guestPushT); guestPushT = setTimeout(() => { fetch('/host/guestlist', { method: 'POST', body: JSON.stringify(reqs.filter(r => !r.done && r.text).sort((a, b) => (b.votes || 1) - (a.votes || 1)).slice(0, 15).map(r => ({ id: String(r.id), song: r.text, votes: r.votes || 1 }))) }).catch(() => {}); }, 500); }
+}
 function reqSoon() { clearTimeout(reqTimer); reqTimer = setTimeout(renderReq, 250); }
 function renderReq() {
   const box = $('#reqList'); if (!box) return;
@@ -3815,7 +3837,7 @@ function renderReq() {
   reqs.forEach((r, i) => {
     const m = reqMatches(r), pk = reqPicked(r, m), it = pk || (m.length === 1 ? m[0] : null);
     const card = document.createElement('div'); card.className = 'rq' + (r.done ? ' done' : '');
-    const t = document.createElement('div'); t.className = 'rqt'; t.textContent = r.text || 'Any song' + (r.grouping ? ' from ' + r.grouping : ''); card.append(t);
+    const t = document.createElement('div'); t.className = 'rqt'; t.textContent = (r.text || 'Any song' + (r.grouping ? ' from ' + r.grouping : '')) + ((r.votes || 1) > 1 ? '   ×' + r.votes : ''); card.append(t);
     if (r.who) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'From ' + r.who; card.append(w); }
     const mm = document.createElement('div'); mm.className = 'rqm' + (it ? ' hit' : '');
     const detail = x => [x.grouping, yearOf(x), x.bpm ? Math.round(x.bpm) + ' bpm' : '', x.folder ? x.folder.split('/').slice(-2).join('/') : '', x.ghost ? 'offline' : ''].filter(Boolean).join(' · ');
@@ -3847,10 +3869,11 @@ function renderReq() {
   });
   box.replaceChildren(frag);
 }
-function reqAdd(text, who, grp) {
+function reqAdd(text, who, grp, fromGuest) {
   text = text.trim().replace(/\s+/g, ' '); grp = grp || ''; if (!text && !grp) return false;
   const n = reqNorm(text);
-  if (text && reqs.some(r => !r.done && reqNorm(r.text) === n && (r.grouping || '') === grp)) { toast('That one is already on the list.'); return false; }
+  { const dup = text && reqs.find(r => !r.done && reqNorm(r.text) === n && (r.grouping || '') === grp);
+    if (dup) { if (fromGuest) { dup.votes = (dup.votes || 1) + 1; reqSave(); renderReq(); toast('Another vote for: ' + dup.text + ' (' + dup.votes + ')'); } else toast('That one is already on the list.'); return false; } }
   reqs.push({ id: Date.now() + Math.random(), text, who: (who || '').trim(), grouping: grp, pick: '', done: false });
   if (reqs.length > 300) reqs.shift();
   reqSave(); renderReq(); return true;
@@ -3877,6 +3900,7 @@ $('#reqCopy').addEventListener('click', () => {
 });
 $('#reqClearDone').addEventListener('click', () => { reqs = reqs.filter(r => !r.done); reqSave(); renderReq(); });
 $('#reqClearAll').addEventListener('click', e => {
+  if (!gigOpen('clear the requests')) return;
   const b = e.currentTarget;
   if (!reqArm) { reqArm = setTimeout(() => { reqArm = 0; b.textContent = 'Clear all'; }, 3000); b.textContent = 'Sure?'; return; }
   clearTimeout(reqArm); reqArm = 0; b.textContent = 'Clear all'; reqs = []; reqSave(); renderReq();
@@ -4013,6 +4037,7 @@ function tagFill() {
   $('#tagNote').textContent = 'Only the boxes you change are saved. Empty a box to remove that tag.';
 }
 function openTagEditor(items) {
+  if (!gigOpen('edit tags')) return;
   items = items.filter(x => !x.ghost); if (!items.length) return toast('Tick the tracks you want to edit first, or use the pencil on a row.');
   tagItems = items; tagIdx = 0; tagFill(); $('#tagPanel').hidden = false; $('#tagPanel').scrollIntoView({ block: 'nearest' });
   $('#tagWrite').checked = !!window.showDirectoryPicker && $('#tagWrite').checked;
@@ -4435,7 +4460,7 @@ $('#histCrate').addEventListener('click', () => {
   let name = 'Played ' + histDay, n = 2; while (crates[name]) name = 'Played ' + histDay + ' (' + n++ + ')';
   crates[name] = refs; store.set('booth.crates', crates); renderCrateSel(name); toast('Saved crate ' + name + ' with ' + refs.length + ' songs.');
 });
-$('#histDel').addEventListener('click', () => { if (!histNeed()) return; if (!confirm('Delete the history for ' + histDay + '? This cannot be undone.')) return; history = history.filter(e => dayKey(e.t) !== histDay); store.set('booth.history', history); renderHist(); });
+$('#histDel').addEventListener('click', () => { if (!histNeed() || !gigOpen('delete history')) return; if (!confirm('Delete the history for ' + histDay + '? This cannot be undone.')) return; history = history.filter(e => dayKey(e.t) !== histDay); store.set('booth.history', history); renderHist(); });
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#toolTabs')) setTimeout(renderHist, 0); });
 renderHist();
 
@@ -4587,7 +4612,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v83';
+const BOOTH_BUILD = 'v85';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
@@ -4598,6 +4623,7 @@ async function updPost(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { 'X-Booth-Update': '1' }, body }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'The update failed.'); return j;
 }
 $('#updInstall').addEventListener('click', () => {
+  if (!gigOpen('install an update')) return;
   const f = document.createElement('input'); f.type = 'file'; f.accept = '.zip,application/zip';
   f.onchange = async () => {
     const file = f.files[0]; if (!file) return;
@@ -4668,6 +4694,76 @@ $('#vdjImp').addEventListener('click', () => {
   };
   f.click();
 });
+
+/* ---------- gig safety ---------- */
+let gigLock = store.get('booth.gigLock', false);
+function deckLive(d) { try { return !!d && d.ready && d.player.getPlayerState() === 1; } catch (e) { return false; } }
+function gigOk(d, what, remote) {
+  if (!deckLive(d)) return true;
+  if (gigLock) { toast('Deck ' + d.id + ' is playing. Turn off Gig lock to ' + what + '.'); return false; }
+  if (remote) return true;
+  return confirm('Deck ' + d.id + ' is playing. ' + what.charAt(0).toUpperCase() + what.slice(1) + ' anyway?');
+}
+function gigOpen(what) { if (!gigLock) return true; toast('Gig lock is on. Turn it off to ' + what + '.'); return false; }
+function gigDraw() { const b = $('#gigLock'); b.setAttribute('aria-pressed', String(gigLock)); b.textContent = gigLock ? 'Gig lock: ON' : 'Gig lock'; document.body.classList.toggle('giglock', gigLock); }
+$('#gigLock').addEventListener('click', () => { gigLock = !gigLock; store.set('booth.gigLock', gigLock); gigDraw(); toast(gigLock ? 'Gig lock on. Playing decks are protected, and deleting and editing are blocked.' : 'Gig lock off.'); });
+gigDraw();
+function panicStop() {
+  try { if (auto.on && !auto.paused) autoPause(); } catch (e) {}
+  smpStopAll(); try { PV.stop && PV.stop(); } catch (e) {}
+  ['A', 'B'].forEach(k => { const d = decks[k]; try { if (!d || !d.ready) return; if (d.ae) d.ae.chan.gain.setTargetAtTime(0, AE.ctx.currentTime, 0.06); else d.player.setVolume(0); } catch (e) {} });
+  setTimeout(() => { ['A', 'B'].forEach(k => { const d = decks[k]; try { if (d && d.ready) d.player.pauseVideo(); } catch (e) {} }); applyVol(); }, 320);
+  toast('Panic stop. Everything is stopped. Press play on a deck to start again.');
+}
+$('#panicBtn').addEventListener('click', panicStop);
+addAct('panic', 'Panic stop (fade out and stop everything)', 't', panicStop, 'Mixer');
+
+/* ---------- backups ---------- */
+let bkHandle = null;
+const bkNote = t => { $('#bkStat').textContent = t; };
+function bkSnapshot() {
+  const keys = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('booth.') && k !== 'booth.remotePin') keys[k] = localStorage.getItem(k); }
+  return { app: 'booth-backup', v: 1, saved: Date.now(), keys };
+}
+const bkDay = () => dayKey(Date.now());
+async function bkRun(ask) {
+  if (!bkHandle) return ask ? toast('Choose a backup folder first.') : 0;
+  try {
+    if ((await bkHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') { if (!ask || (await bkHandle.requestPermission({ mode: 'readwrite' })) !== 'granted') { if (ask) toast('Booth needs permission to use that folder.'); else bkNote('Press Back up now to let Booth use the backup folder again.'); return; } }
+    const name = 'booth-backup-' + bkDay() + '.json', fh = await bkHandle.getFileHandle(name, { create: true }), w = await fh.createWritable();
+    await w.write(JSON.stringify(bkSnapshot())); await w.close();
+    const names = []; for await (const [n] of bkHandle.entries()) if (/^booth-backup-\d{4}-\d{2}-\d{2}\.json$/.test(n)) names.push(n);
+    names.sort().reverse().slice(14).forEach(n => bkHandle.removeEntry(n).catch(() => {}));
+    store.set('booth.bklast', bkDay()); bkNote('Backed up ' + new Date().toLocaleString() + ' to ' + bkHandle.name + '/' + name + '.'); if (ask) toast('Backup saved.');
+  } catch (e) { bkNote('Backup failed: ' + (e.message || e)); if (ask) toast('Backup failed: ' + (e.message || e)); }
+}
+$('#bkPick').addEventListener('click', async () => {
+  if (!window.showDirectoryPicker) return toast('This browser cannot pick a folder.');
+  try { bkHandle = await showDirectoryPicker({ mode: 'readwrite', id: 'boothbackup' }); } catch (e) { return; }
+  idb.putMeta('bkHandle', bkHandle).catch(() => {}); await bkRun(true);
+});
+$('#bkNow').addEventListener('click', () => bkRun(true));
+$('#bkAuto').checked = store.get('booth.bkauto', true); $('#bkAuto').addEventListener('change', e => store.set('booth.bkauto', e.target.checked));
+$('#bkRestore').addEventListener('click', () => {
+  if (!gigOpen('restore a backup')) return;
+  const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json';
+  f.onchange = async () => {
+    try {
+      const j = JSON.parse(await f.files[0].text()); if (j.app !== 'booth-backup' || !j.keys) throw new Error('That is not a Booth backup file.');
+      const n = Object.keys(j.keys).length; if (!confirm('Restore ' + n + ' saved items from this backup (' + new Date(j.saved).toLocaleString() + ')? It replaces what is on this computer now and Booth restarts.')) return;
+      Object.keys(j.keys).forEach(k => { if (k.startsWith('booth.') && k !== 'booth.remotePin') try { localStorage.setItem(k, j.keys[k]); } catch (e) {} });
+      toast('Restored. Restarting…'); setTimeout(() => location.reload(), 800);
+    } catch (e) { toast(e.message || 'Could not read that file.'); }
+  };
+  f.click();
+});
+(async () => {
+  try { bkHandle = await idb.getMeta('bkHandle'); } catch (e) {}
+  if (!bkHandle) return;
+  const last = store.get('booth.bklast', ''); bkNote('Backup folder: ' + bkHandle.name + (last ? '. Last backup ' + last + '.' : '.'));
+  if ($('#bkAuto').checked && last !== bkDay()) bkRun(false);
+})();
+$('#reqSort').addEventListener('click', () => { const open = reqs.filter(r => !r.done).sort((a, b) => (b.votes || 1) - (a.votes || 1)), done = reqs.filter(r => r.done); reqs = open.concat(done); reqSave(); renderReq(); });
 
 let keyCapture = null;
 const keyName = k => (k ? ({ arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', ' ': 'Space' }[k] || k.toUpperCase()) : 'none');
