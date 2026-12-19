@@ -360,7 +360,7 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
 #adjQueue .item.now{background:#14202d;border-left:3px solid var(--deck-a)}
 #adjQueue .item .tagn{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--deck-b)}
 #adjQueue .item.now .tagn{color:var(--deck-a)}
-#adjQueue{--qcols:24px minmax(0,2.4fr) minmax(0,1.6fr) 54px 48px 40px minmax(0,1.1fr) 52px 52px 54px 26px 26px 26px}
+#adjQueue{--qcols:24px minmax(0,2.4fr) minmax(0,1.6fr) 54px 48px 40px minmax(0,1.1fr) 52px 52px 54px 28px 26px 26px 26px}
 #adjQueue .qhead{display:grid;grid-template-columns:var(--qcols);gap:6px;padding:4px 6px 4px 4px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#101115;z-index:1;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
 #adjQueue .qhead span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#adjQueue .qhead .num,#adjQueue .item .c.num{text-align:right}
 #adjQueue .qhead span:first-child{text-align:right}
@@ -419,13 +419,16 @@ body.dragging .autodj{outline:1px dashed #2d6aa8;outline-offset:2px}
 @media (max-width:700px){.histwrap{grid-template-columns:minmax(0,1fr)}.histdays{max-height:160px}}
 #libList .item.played{box-shadow:inset 3px 0 0 #e0a43a}#libList .item.played .c,#libList .item.played .t{color:#d9a441}
 .cvlist{max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:6px;margin:8px 0}
-.cvrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:4px 8px;border-bottom:1px solid #1d2027;font-size:13px}.cvrow.miss{color:var(--dim);grid-template-columns:minmax(0,1fr)}
+.cvrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:4px 8px;border-bottom:1px solid #1d2027;font-size:13px}.cvrow.miss{color:var(--dim)}
 .cvn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cvm{color:var(--dim);font-size:12px}
 #crPrevDlg{width:min(680px,94vw)}#crPickDlg{max-width:min(440px,94vw)}#crPickDlg label{display:grid;gap:3px;margin:8px 0}
 .rqb input.slsel{margin:0 2px;align-self:center}
 #panicBtn.panic{background:#7a1c1c;border-color:#c33;color:#fff}#panicBtn.panic:hover{background:#9a2424}
 #gigLock[aria-pressed="true"]{background:#8a5a00;border-color:#e0a43a;color:#fff}
 body.giglock #tagBtn{opacity:.5}
+#slItems .rq.sl.played{box-shadow:inset 3px 0 0 #e0a43a}#slItems .rq.sl.played .rqt{color:#d9a441}#slItems .slp{color:#d9a441;font-weight:600}
+.cvrow{grid-template-columns:minmax(0,1fr) auto auto auto auto auto}.cvrow .qb{min-width:28px;padding:2px 6px}
+.cvedit{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}.cvedit input{min-width:0;flex:1 1 160px}
 /* video screens off: keep the player alive as a 2px dot so the music keeps playing */
 .deck{position:relative}
 .novid .screen:not([hidden]){position:absolute;right:0;bottom:0;width:2px;height:2px;min-height:0;max-height:none;aspect-ratio:auto;overflow:hidden;opacity:.02;pointer-events:none;border:0}
@@ -605,7 +608,7 @@ body.giglock #tagBtn{opacity:.5}
       <button id="crNew" title="Create an empty crate with the name typed here, then use Add to crate to fill it">New crate</button>
       <button id="crSaveQ" title="Save the Auto DJ queue as a crate">Save queue</button>
       <button id="crSaveL" title="Save the ticked tracks, or everything shown if none are ticked, as a new crate">Save as crate</button>
-      <button id="crPrev" title="See the songs in the selected crate and listen to them in your headphones">Preview</button>
+      <button id="crPrev" title="See the songs in the selected crate, listen to them in your headphones, and edit it: rename, reorder, remove">Preview / edit</button>
       <button id="crLoad">Load to Auto DJ</button>
       <button id="crSide" title="Add this crate's local tracks to the end of the side list">Load to side list</button>
       <button id="crDel">Delete</button>
@@ -660,7 +663,7 @@ body.giglock #tagBtn{opacity:.5}
     </div>
     <div class="checks">
       <label><input type="checkbox" id="adjShuffle"> Shuffle on load</label>
-      <label><input type="checkbox" id="adjRepeat"> Repeat playlist</label>
+      <label><input type="checkbox" id="adjRepeat"> Repeat queue (loop)</label>
       <label title="Local files with a key tag and a detected BPM: pick the next track that fits the key and tempo"><input type="checkbox" id="adjSmart"> Smart order (key and tempo)</label>
       <label title="Start the mix on a 16-beat phrase boundary of the playing track"><input type="checkbox" id="adjPhrase" checked> Mix on the phrase</label>
       <label title="Start the next local track where the music starts"><input type="checkbox" id="adjIntro" checked> Skip silent intros</label>
@@ -669,6 +672,7 @@ body.giglock #tagBtn{opacity:.5}
       <button id="adjToggle">Start auto DJ</button>
       <button id="adjPause" disabled title="Hold Auto DJ: the song that is playing carries on, but no new song starts or mixes in until you resume">Pause auto DJ</button>
       <button id="adjSkip">Skip to next</button>
+      <button id="adjShuffleNow" title="Mix up the order of the songs that have not played yet. The song playing and the one loaded next stay where they are.">Shuffle queue</button>
       <button id="adjClear" title="Stop Auto DJ, empty the queue, pause both decks and reset the crossfader.">Clear Auto DJ</button>
     </div>
     <div class="status mono" id="adjStatus">Idle. The fade length comes from the mixer.</div>
@@ -916,6 +920,7 @@ body.giglock #tagBtn{opacity:.5}
   <div class="row"><button type="button" id="cpOk">Add</button><button value="cancel">Cancel</button></div></form></dialog>
 <dialog id="crPrevDlg" aria-labelledby="cvTitle"><form method="dialog">
   <h2 id="cvTitle">Crate</h2>
+  <div class="cvedit"><input id="cvName" aria-label="Crate name" autocomplete="off"><button type="button" id="cvRename">Rename</button><button type="button" id="cvShuf" title="Mix up the order of this crate">Shuffle order</button><button type="button" id="cvClean" title="Remove songs that are not in the library">Remove missing</button></div>
   <div class="status mono" id="cvNote"></div>
   <div id="cvList" class="cvlist"></div>
   <div class="row"><button type="button" id="cvSide">Load to side list</button><button type="button" id="cvAuto">Load to Auto DJ</button><button value="close">Close</button></div></form></dialog>
@@ -1007,6 +1012,7 @@ const deckHTML = id => `
     <div class="line beats" title="Beat loops and jumps use the BPM above">
       <span class="dim">Beats</span>
       ${[1, 2, 4, 8, 16].map(n => `<button data-bl="${n}" aria-label="${n} beat loop">${n}</button>`).join('')}
+      <button data-lh="0.5" aria-label="Halve the loop" title="Halve the loop length">½</button><button data-lh="2" aria-label="Double the loop" title="Double the loop length">×2</button>
       <button data-a="bjm" aria-label="Jump back 4 beats">◀4</button><button data-a="bjp" aria-label="Jump forward 4 beats">4▶</button>
       <button data-a="grid" title="Make the beat grid line up with the current position">Grid here</button>
       <button data-a="gridl" title="Move the beat grid 10 ms earlier. Hold Shift for 1 ms." aria-label="Nudge beat grid earlier">◂ Grid</button><button data-a="gridr" title="Move the beat grid 10 ms later. Hold Shift for 1 ms." aria-label="Nudge beat grid later">Grid ▸</button>
@@ -1103,6 +1109,7 @@ function makeDeck(id) {
     if (a === 'klock') return setKeyLock(d, !d.klock);
   });
   root.querySelectorAll('[data-bl]').forEach(b => b.addEventListener('click', () => beatLoop(d, +b.dataset.bl)));
+  root.querySelectorAll('[data-lh]').forEach(b => b.addEventListener('click', () => loopScale(d, +b.dataset.lh)));
   d.rv.addEventListener('wheel', e => { e.preventDefault(); d.zoom = Math.min(24, Math.max(2, d.zoom * (e.deltaY > 0 ? 1.25 : 0.8))); }, { passive: false });
   root.addEventListener('contextmenu', e => {
     const hot = e.target.closest('[data-hot]');
@@ -1237,6 +1244,11 @@ function loopOut(d) {
   const t = qt(d, cur(d));
   if (t <= d.loop.a + 0.2) return toast('Loop out must come after loop in.');
   d.loop.b = t; d.loop.on = true; renderLoop(d);
+}
+function loopScale(d, f) {
+  if (!d.ready || !d.loop.on || d.loop.a == null || d.loop.b == null) return toast('Start a loop first.');
+  const len = (d.loop.b - d.loop.a) * f; if (len < 0.05) return toast('That loop is as short as it gets.');
+  d.loop.b = d.loop.a + len; d.root.querySelectorAll('[data-bl]').forEach(b => b.classList.remove('on')); renderLoop(d);
 }
 function loopExit(d) { d.loop.on = false; d.loop.a = d.loop.b = null; renderLoop(d); }
 function renderLoop(d) {
@@ -1747,7 +1759,7 @@ function renderQueue() {
   const el = $('#adjQueue');
   if (!auto.queue.length) { el.innerHTML = '<div class="empty">Paste a playlist link and press Load. Tracks queue here in play order.</div>'; return; }
   el.innerHTML = '';
-  { const h = document.createElement('div'); h.className = 'qhead'; ['#', 'Title', 'Artist', 'Length', 'BPM', 'Key', 'Grouping', 'Year', 'Plays', '', '', '', ''].forEach((x, j) => { const e = document.createElement('span'); e.textContent = x; if ([3, 4, 7, 8].includes(j)) e.className = 'num'; h.append(e); }); el.append(h); }
+  { const h = document.createElement('div'); h.className = 'qhead'; ['#', 'Title', 'Artist', 'Length', 'BPM', 'Key', 'Grouping', 'Year', 'Plays', '', '', '', '', ''].forEach((x, j) => { const e = document.createElement('span'); e.textContent = x; if ([3, 4, 7, 8].includes(j)) e.className = 'num'; h.append(e); }); el.append(h); }
   auto.queue.forEach((id, i) => {
     const row = document.createElement('div'); row.className = 'item mono'; row.dataset.qi = i; row.draggable = true; row.dataset.qi = i; row.draggable = true;
     const n = document.createElement('span'); n.className = 'n'; n.textContent = String(i + 1);
@@ -1764,7 +1776,7 @@ function renderQueue() {
     }
     const mk = (txt, label, fn, off) => { const b = document.createElement('button'); b.className = 'qb'; b.textContent = txt; b.title = label; b.setAttribute('aria-label', label + ': ' + titleFor(id)); b.disabled = !!off; b.onclick = e => { e.stopPropagation(); fn(); }; return b; };
     const playing = auto.on && i === auto.pos;
-    row.append(n, t, ...cells, tag, mk('▲', 'Move up', () => queueMove(i, -1), i === 0), mk('▼', 'Move down', () => queueMove(i, 1), i === auto.queue.length - 1), mk('✕', playing ? 'Playing now' : 'Remove from queue', () => queueRemove(i), playing));
+    row.append(n, t, ...cells, tag, mk('🎧', 'Preview in your headphones', () => PV.play(li), !li || li.ghost), mk('▲', 'Move up', () => queueMove(i, -1), i === 0), mk('▼', 'Move down', () => queueMove(i, 1), i === auto.queue.length - 1), mk('✕', playing ? 'Playing now' : 'Remove from queue', () => queueRemove(i), playing));
     el.append(row);
   });
 }
@@ -1773,6 +1785,17 @@ function queueRemap(f) {
   if (auto.nextIdx >= 0) auto.nextIdx = f(auto.nextIdx);
   auto.played = new Set([...auto.played].map(f).filter(k => k >= 0));
 }
+function queueShuffle() {
+  const q = auto.queue; if (q.length < 3) return toast('Add more songs to the queue first.');
+  if (auto.on && auto.fading) return toast('Wait for the mix to finish, then shuffle.');
+  const fixed = i => auto.on && (i <= auto.pos || i === auto.nextIdx);
+  const P = q.map((x, i) => i).filter(i => !fixed(i)); if (P.length < 2) return toast('Nothing left to shuffle.');
+  const perm = P.slice(); for (let i = perm.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+  const prev = auto.nextIdx >= 0 ? q[auto.nextIdx] : null, map = new Map(), q2 = q.slice();
+  P.forEach((pos, k) => { q2[pos] = q[perm[k]]; map.set(perm[k], pos); });
+  q.splice(0, q.length, ...q2); queueRemap(k => map.has(k) ? map.get(k) : k); queueFixNext(prev); toast('Queue shuffled.');
+}
+$('#adjShuffleNow').addEventListener('click', queueShuffle);
 function queueFixNext(prevNextId) {
   if (!auto.on) return renderQueue();
   const want = $('#adjSmart').checked && auto.nextIdx >= 0 ? auto.nextIdx : nextAfter(auto.pos);
@@ -3755,7 +3778,7 @@ $('#crSide').addEventListener('click', () => {
   const n = $('#crSel').value; if (!n || !crates[n]) return toast('Pick a crate first.');
   const r = crateResolve(n);
   if (!r.items.length) { toast(r.yt.length && !r.missing.length ? 'That crate only has YouTube tracks. The side list holds tracks from your library.' : 'None of that crate’s files are in the library. Open or reconnect the folder first.'); showMissing(n, 'to the side list', r.missing, r.yt.length ? r.yt.length + ' YouTube track(s) were also skipped.' : ''); return; }
-  slAdd(r.items); showMissing(n, 'to the side list', r.missing, r.yt.length ? r.yt.length + ' YouTube track(s) were also skipped.' : '');
+  slAdd(r.items, true); showMissing(n, 'to the side list', r.missing, r.yt.length ? r.yt.length + ' YouTube track(s) were also skipped.' : '');
 });
 renderCrateSel();
 
@@ -4180,12 +4203,12 @@ if (!window.showDirectoryPicker) { $('#tagWrite').checked = false; $('#tagWrite'
 /* ---------- side list: songs lined up to play next ---------- */
 var sideList = store.get('booth.sidelist', []);
 const slSave = () => store.set('booth.sidelist', sideList);
-function slAdd(items) {
+function slAdd(items, quiet) {
   let n = 0;
   items.forEach(it => { const k = trackKey(it); if (!sideList.some(x => x.k === k)) { sideList.push({ k, t: labelOf(it), ti: it.title || it.name, ar: it.artist || '', g: it.grouping || '' }); n++; } });
   slSave(); renderSide();
   toast(n ? n + ' added to the side list.' : 'Already on the side list.');
-  if (n && $('#shell').classList.contains('noreq')) reqShow(true);
+  if (n && !quiet && $('#shell').classList.contains('noreq')) reqShow(true);
 }
 let slPend = 0;
 function renderSide() {
@@ -4202,10 +4225,10 @@ function slDraw() {
   const btn = (t, title, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.title = title; b.setAttribute('aria-label', title); if (dis) b.disabled = true; b.onclick = fn; return b; };
   sideList.forEach((e, i) => {
     const it = byKey[e.k];
-    const card = document.createElement('div'); card.className = 'rq sl'; card.dataset.k = e.k; card.draggable = true; const main = document.createElement('div'); main.className = 'slmain';
+    const card = document.createElement('div'); card.className = 'rq sl' + (it && isPlayed(it) ? ' played' : ''); card.dataset.k = e.k; card.draggable = true; const main = document.createElement('div'); main.className = 'slmain';
     const t = document.createElement('div'); t.className = 'rqt'; t.textContent = it ? (it.title || it.name) : (e.ti || e.t); main.append(t);
     { const ar = it ? it.artist : e.ar, g = it ? it.grouping : e.g; if (it) { e.ti = it.title || it.name; e.ar = it.artist || ''; e.g = it.grouping || ''; }
-      const m = document.createElement('div'); m.className = 'slmeta';       const gg = document.createElement('span'); gg.className = 'slg'; gg.textContent = g || 'No grouping'; if (!g) gg.classList.add('none'); gg.title = 'Grouping'; m.append(gg); main.append(m); }
+      const m = document.createElement('div'); m.className = 'slmeta'; if (it && isPlayed(it)) { const pp = document.createElement('span'); pp.className = 'slp'; pp.textContent = 'Played tonight'; m.append(pp); }       const gg = document.createElement('span'); gg.className = 'slg'; gg.textContent = g || 'No grouping'; if (!g) gg.classList.add('none'); gg.title = 'Grouping'; m.append(gg); main.append(m); }
     if (!it) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'Not in the library. Reconnect or refresh your folder.'; main.append(w); }
     else if (it.ghost) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'Folder not reconnected'; main.append(w); }
     const off = !it || it.ghost;
@@ -4246,7 +4269,7 @@ function logSet(d) {
   const e = { t: Date.now(), deck: d.id, title: d.titleShown, bpm: d.bpm || 0, key: it && it.key || '', path: it ? it.path : '', vid: !d.local && d.vid ? d.vid : '' };
   if (!setLog.some(x => songId(x) === songId(e))) { setLog.push(e); if (setLog.length > 500) setLog.shift(); store.set('booth.setlog', setLog); renderSet(); }
   if (!history.some(x => songId(x) === songId(e) && dayKey(x.t) === dayKey(e.t))) histAdd(e);
-  if (it) { const r = document.querySelector('#libList .item[data-id="' + it.id + '"]'); if (r) r.classList.add('played'); }
+  if (it) { const r = document.querySelector('#libList .item[data-id="' + it.id + '"]'); if (r) r.classList.add('played'); renderSide(); }
   reqAutoDone(d.titleShown || '', it); countPlay(it);
 }
 const hhmm = t => { const x = new Date(t); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
@@ -4591,28 +4614,49 @@ function chooseCrate(refs, what) {
 $('#slAll').addEventListener('click', () => { const all = sideList.every(e => slSel.has(e.k)); sideList.forEach(e => all ? slSel.delete(e.k) : slSel.add(e.k)); slDraw(); });
 $('#slCrate').addEventListener('click', () => { const ks = sideList.filter(e => slSel.has(e.k)).map(e => 'L|' + e.k); chooseCrate(ks, ks.length + ' side list song' + (ks.length === 1 ? '' : 's')); });
 let prevCrate = '';
+function crateEdit(n, fn) { if (!gigOpen('edit a crate')) return; fn(crates[n]); store.set('booth.crates', crates); renderCrateSel(n); const L = $('#cvList'), y = L.scrollTop; crPreview(n); $('#cvList').scrollTop = y; }
 function crPreview(n) {
   if (!n || !crates[n]) return toast('Pick a crate first.');
-  prevCrate = n; const r = crateResolve(n), L = $('#cvList'); L.replaceChildren();
-  $('#cvTitle').textContent = n;
-  $('#cvNote').textContent = crates[n].length + ' songs. ' + r.items.length + ' in your library' + (r.yt.length ? ', ' + r.yt.length + ' YouTube' : '') + (r.missing.length ? ', ' + r.missing.length + ' not found' : '') + '.';
-  r.items.forEach((it, i) => {
-    const row = document.createElement('div'); row.className = 'cvrow';
-    const nm = document.createElement('span'); nm.className = 'cvn'; nm.textContent = (i + 1) + '. ' + (it.title || it.name) + (it.artist ? ' — ' + it.artist : ''); nm.title = nm.textContent;
-    const mt = document.createElement('span'); mt.className = 'cvm'; mt.textContent = [it.bpm ? Math.round(it.bpm) + ' BPM' : '', it.key, it.grouping].filter(Boolean).join(' · ');
-    const pb = document.createElement('button'); pb.type = 'button'; pb.textContent = '▶'; pb.title = 'Preview in your headphones'; pb.setAttribute('aria-label', 'Preview ' + (it.title || it.name)); pb.onclick = () => PV.play(it); if (it.ghost) pb.disabled = true;
-    row.append(nm, mt, pb); L.append(row);
+  prevCrate = n; const L = $('#cvList'); L.replaceChildren();
+  const byKey = {}, byName = {}; lib.forEach(it => { byKey[trackKey(it)] = it; byName[normStem(it.path.split('/').pop() || '')] = it; });
+  const nice = p => { let x = String(p).split('|')[0]; try { x = decodeURIComponent(x); } catch (e) {} return (x.split('/').pop() || x).replace(/\.[A-Za-z0-9]{2,5}$/, ''); };
+  const look = r => r.startsWith('L|') ? byKey[r.slice(2)] : r.startsWith('N|') ? byName[normStem(r.slice(2))] : libById[r];
+  const refs = crates[n]; let found = 0, miss = 0;
+  $('#cvTitle').textContent = 'Crate: ' + n; $('#cvName').value = n;
+  refs.forEach((r, i) => {
+    const it = look(r), row = document.createElement('div'); row.className = 'cvrow' + (it ? '' : ' miss'); if (it) found++; else miss++;
+    const nm = document.createElement('span'); nm.className = 'cvn'; nm.textContent = it ? (i + 1) + '. ' + (it.title || it.name) + (it.artist ? ' — ' + it.artist : '') : (i + 1) + '. ✕ ' + (r.startsWith('L|') || r.startsWith('N|') ? nice(r.slice(2)) : r) + ' (not in the library)'; nm.title = nm.textContent;
+    const mt = document.createElement('span'); mt.className = 'cvm'; mt.textContent = it ? [it.bpm ? Math.round(it.bpm) + ' BPM' : '', it.key, it.grouping].filter(Boolean).join(' · ') : '';
+    const mk = (t, lab, fn, off) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'qb'; b.textContent = t; b.title = lab; b.setAttribute('aria-label', lab + ': ' + nm.textContent); if (off) b.disabled = true; b.onclick = fn; return b; };
+    row.append(nm, mt, mk('▶', 'Preview in your headphones', () => PV.play(it), !it || it.ghost),
+      mk('▲', 'Move up', () => crateEdit(n, a => { [a[i - 1], a[i]] = [a[i], a[i - 1]]; }), i === 0),
+      mk('▼', 'Move down', () => crateEdit(n, a => { [a[i + 1], a[i]] = [a[i], a[i + 1]]; }), i === refs.length - 1),
+      mk('✕', 'Remove from the crate', () => crateEdit(n, a => { a.splice(i, 1); })));
+    L.append(row);
   });
-  r.missing.forEach(m => { const row = document.createElement('div'); row.className = 'cvrow miss'; const nm = document.createElement('span'); nm.className = 'cvn'; nm.textContent = '✕ ' + m + ' (not in the library)'; row.append(nm); L.append(row); });
-  if (!L.children.length) L.innerHTML = '<div class="empty">This crate is empty.</div>';
+  $('#cvNote').textContent = refs.length + ' songs. ' + found + ' in your library' + (miss ? ', ' + miss + ' not found' : '') + '. Changes save as you make them.';
+  if (!L.children.length) L.innerHTML = '<div class="empty">This crate is empty. Use Add to crate in the library or the side list.</div>';
+  $('#cvClean').disabled = !miss;
   const d = $('#crPrevDlg'); if (!d.open) d.showModal();
 }
+$('#cvRename').addEventListener('click', () => {
+  const nn = $('#cvName').value.trim(); if (!nn || nn === prevCrate) return; if (!gigOpen('rename a crate')) return;
+  if (crates[nn]) return toast('There is already a crate called ' + nn + '.');
+  crates[nn] = crates[prevCrate]; delete crates[prevCrate]; if (smart[prevCrate]) { smart[nn] = smart[prevCrate]; delete smart[prevCrate]; store.set('booth.smart', smart); }
+  store.set('booth.crates', crates); prevCrate = nn; renderCrateSel(nn); crPreview(nn); toast('Renamed to ' + nn + '.');
+});
+$('#cvClean').addEventListener('click', () => crateEdit(prevCrate, a => {
+  const byKey = {}, byName = {}; lib.forEach(it => { byKey[trackKey(it)] = it; byName[normStem(it.path.split('/').pop() || '')] = it; });
+  const keep = a.filter(r => r.startsWith('L|') ? byKey[r.slice(2)] : r.startsWith('N|') ? byName[normStem(r.slice(2))] : true);
+  a.length = 0; keep.forEach(x => a.push(x));
+}));
+$('#cvShuf').addEventListener('click', () => crateEdit(prevCrate, a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } }));
 $('#crPrev').addEventListener('click', () => crPreview($('#crSel').value));
 $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crSide').click(); });
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v85';
+const BOOTH_BUILD = 'v86';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
