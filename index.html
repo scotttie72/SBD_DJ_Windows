@@ -653,7 +653,7 @@ body.giglock #tagBtn{opacity:.5}
     <h2>Side list <span id="slCount"></span></h2>
     <div class="rqw">Songs lined up to play next. Add them from the library (tick tracks, then Add to side list) or from a request.</div>
     <div class="rqlist" id="slItems"></div>
-    <div class="row"><button id="slAll" title="Tick or untick every song in the side list">Select all</button><button id="slCrate" title="Add the ticked side list songs to a crate you choose">Add ticked to crate…</button><button id="slToAuto" title="Put the whole side list into the Auto DJ queue. It starts when you press Start auto DJ.">Load into Auto DJ</button><button id="slClear">Clear list</button></div>
+    <div class="row"><button id="slMiss" hidden title="Songs from the last crate that are not in the library">Not found</button><button id="slAll" title="Tick or untick every song in the side list">Select all</button><button id="slCrate" title="Add the ticked side list songs to a crate you choose">Add ticked to crate…</button><button id="slToAuto" title="Put the whole side list into the Auto DJ queue. It starts when you press Start auto DJ.">Load into Auto DJ</button><button id="slClear">Clear list</button></div>
   </section>
   <section class="crate autodj" aria-label="Auto DJ">
     <h2>Auto DJ</h2>
@@ -3759,8 +3759,11 @@ function crateResolve(n) {
   });
   return { items, missing, yt };
 }
-function showMissing(crateName, where, missing, extra) {
-  const d = $('#missDlg'); if (!missing.length) return;
+let lastMiss = null;
+function showMissing(crateName, where, missing, extra, quiet) {
+  const d = $('#missDlg');
+  if (quiet) { lastMiss = missing.length ? [crateName, where, missing, extra] : null; $('#slMiss').hidden = !lastMiss; if (lastMiss) { $('#slMiss').textContent = missing.length + ' not found'; toast(missing.length + ' song' + (missing.length === 1 ? '' : 's') + ' from "' + crateName + '" not in the library. Press "' + missing.length + ' not found" under the side list to see them.'); } return; }
+  if (!missing.length) return;
   $('#missTitle').textContent = missing.length + ' song' + (missing.length === 1 ? '' : 's') + ' from "' + crateName + '" not found in the library';
   $('#missNote').textContent = 'These were skipped when loading the crate ' + where + '. Open or reconnect the folder that holds them, or use Re-read tags if the files are there.' + (extra ? ' ' + extra : '');
   const ul = $('#missList'); ul.replaceChildren(); missing.forEach(m => { const li = document.createElement('li'); li.textContent = m; ul.append(li); });
@@ -3777,7 +3780,7 @@ $('#crLoad').addEventListener('click', () => {
 $('#crSide').addEventListener('click', () => {
   const n = $('#crSel').value; if (!n || !crates[n]) return toast('Pick a crate first.');
   const r = crateResolve(n);
-  if (!r.items.length) { toast(r.yt.length && !r.missing.length ? 'That crate only has YouTube tracks. The side list holds tracks from your library.' : 'None of that crate’s files are in the library. Open or reconnect the folder first.'); showMissing(n, 'to the side list', r.missing, r.yt.length ? r.yt.length + ' YouTube track(s) were also skipped.' : ''); return; }
+  if (!r.items.length) { toast(r.yt.length && !r.missing.length ? 'That crate only has YouTube tracks. The side list holds tracks from your library.' : 'None of that crate’s files are in the library. Open or reconnect the folder first.'); showMissing(n, 'to the side list', r.missing, r.yt.length ? r.yt.length + ' YouTube track(s) were also skipped.' : '', true); return; }
   slAdd(r.items, true); showMissing(n, 'to the side list', r.missing, r.yt.length ? r.yt.length + ' YouTube track(s) were also skipped.' : '');
 });
 renderCrateSel();
@@ -4611,6 +4614,7 @@ function chooseCrate(refs, what) {
   };
   if (!d.open) d.showModal();
 }
+$('#slMiss').addEventListener('click', () => { if (lastMiss) showMissing(lastMiss[0], lastMiss[1], lastMiss[2], lastMiss[3]); });
 $('#slAll').addEventListener('click', () => { const all = sideList.every(e => slSel.has(e.k)); sideList.forEach(e => all ? slSel.delete(e.k) : slSel.add(e.k)); slDraw(); });
 $('#slCrate').addEventListener('click', () => { const ks = sideList.filter(e => slSel.has(e.k)).map(e => 'L|' + e.k); chooseCrate(ks, ks.length + ' side list song' + (ks.length === 1 ? '' : 's')); });
 let prevCrate = '';
@@ -4656,7 +4660,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v86';
+const BOOTH_BUILD = 'v87';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
