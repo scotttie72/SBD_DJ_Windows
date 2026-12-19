@@ -3401,7 +3401,7 @@ async function remoteInit() {
   es.addEventListener('cmd', e => { try { remoteExec(JSON.parse(e.data)); } catch (err) {} });
   es.addEventListener('guest', e => {
     try { const g = JSON.parse(e.data); const text = String(g.song || '').slice(0, 140); if (!text) return;
-      if (reqAdd(text, g.from ? String(g.from).slice(0, 30) : 'Guest', '', true)) { toast('New request: ' + text); if ($('#shell').classList.contains('noreq')) reqShow(true); }
+      if (reqAdd(text, g.from ? String(g.from).slice(0, 30) : 'Guest', '', true)) { toast('New request: ' + text); }
     } catch (err) {}
   });
   es.addEventListener('gvote', e => { try { const v = JSON.parse(e.data), r = reqs.find(x => String(x.id) === String(v.id)); if (r && !r.done) { r.votes = (r.votes || 1) + 1; reqSave(); renderReq(); } } catch (err) {} });
@@ -4211,7 +4211,6 @@ function slAdd(items, quiet) {
   items.forEach(it => { const k = trackKey(it); if (!sideList.some(x => x.k === k)) { sideList.push({ k, t: labelOf(it), ti: it.title || it.name, ar: it.artist || '', g: it.grouping || '' }); n++; } });
   slSave(); renderSide();
   toast(n ? n + ' added to the side list.' : 'Already on the side list.');
-  if (n && !quiet && $('#shell').classList.contains('noreq')) reqShow(true);
 }
 let slPend = 0;
 function renderSide() {
@@ -4660,7 +4659,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v87';
+const BOOTH_BUILD = 'v88';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
