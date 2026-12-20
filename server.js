@@ -35,7 +35,7 @@ function readZip(buf) {
 }
 function prepOverride(dir, root) {
   try {
-    const st = fs.statSync(path.join(root, 'index.html')), sig = st.size + ':' + Math.floor(st.mtimeMs), mp = path.join(dir, 'meta.json');
+    const sig = require('crypto').createHash('sha1').update(fs.readFileSync(path.join(root, 'index.html'))).digest('hex'), mp = path.join(dir, 'meta.json');   // content hash: file dates inside the installer are not stable
     let m = null; try { m = JSON.parse(fs.readFileSync(mp, 'utf8')); } catch (e) {}
     if (m && m.base !== sig) fs.rmSync(dir, { recursive: true, force: true });   // a newer installer replaced the bundled files
     fs.mkdirSync(dir, { recursive: true }); if (!m || m.base !== sig) fs.writeFileSync(mp, JSON.stringify({ base: sig }));

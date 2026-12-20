@@ -609,6 +609,7 @@ body.giglock #tagBtn{opacity:.5}
       <button id="crSaveQ" title="Save the Auto DJ queue as a crate">Save queue</button>
       <button id="crSaveL" title="Save the ticked tracks, or everything shown if none are ticked, as a new crate">Save as crate</button>
       <button id="crPrev" title="See the songs in the selected crate, listen to them in your headphones, and edit it: rename, reorder, remove">Preview / edit</button>
+      <button id="crM3u" title="Save the selected crate as an .m3u playlist file">Save as .m3u</button>
       <button id="crLoad">Load to Auto DJ</button>
       <button id="crSide" title="Add this crate's local tracks to the end of the side list">Load to side list</button>
       <button id="crDel">Delete</button>
@@ -923,7 +924,7 @@ body.giglock #tagBtn{opacity:.5}
   <div class="cvedit"><input id="cvName" aria-label="Crate name" autocomplete="off"><button type="button" id="cvRename">Rename</button><button type="button" id="cvShuf" title="Mix up the order of this crate">Shuffle order</button><button type="button" id="cvClean" title="Remove songs that are not in the library">Remove missing</button></div>
   <div class="status mono" id="cvNote"></div>
   <div id="cvList" class="cvlist"></div>
-  <div class="row"><button type="button" id="cvSide">Load to side list</button><button type="button" id="cvAuto">Load to Auto DJ</button><button value="close">Close</button></div></form></dialog>
+  <div class="row"><button type="button" id="cvM3u">Save as .m3u</button><button type="button" id="cvSide">Load to side list</button><button type="button" id="cvAuto">Load to Auto DJ</button><button value="close">Close</button></div></form></dialog>
 <dialog id="missDlg" aria-labelledby="missTitle">
   <h3 id="missTitle"></h3><p id="missNote" class="keys"></p>
   <ol id="missList"></ol>
@@ -4616,6 +4617,22 @@ function chooseCrate(refs, what) {
 $('#slMiss').addEventListener('click', () => { if (lastMiss) showMissing(lastMiss[0], lastMiss[1], lastMiss[2], lastMiss[3]); });
 $('#slAll').addEventListener('click', () => { const all = sideList.every(e => slSel.has(e.k)); sideList.forEach(e => all ? slSel.delete(e.k) : slSel.add(e.k)); slDraw(); });
 $('#slCrate').addEventListener('click', () => { const ks = sideList.filter(e => slSel.has(e.k)).map(e => 'L|' + e.k); chooseCrate(ks, ks.length + ' side list song' + (ks.length === 1 ? '' : 's')); });
+function crateM3u(n) {
+  if (!n || !crates[n]) return toast('Pick a crate first.');
+  const byKey = {}, byName = {}; lib.forEach(it => { byKey[trackKey(it)] = it; byName[normStem(it.path.split('/').pop() || '')] = it; });
+  const lines = ['#EXTM3U']; let ok = 0, skip = 0;
+  crates[n].forEach(r => {
+    const it = r.startsWith('L|') ? byKey[r.slice(2)] : r.startsWith('N|') ? byName[normStem(r.slice(2))] : libById[r];
+    if (it) { lines.push('#EXTINF:' + (it.dur ? Math.round(it.dur) : -1) + ',' + (it.artist ? it.artist + ' - ' : '') + (it.title || it.name), it.path); ok++; }
+    else if (!r.startsWith('L|') && !r.startsWith('N|')) { lines.push('#EXTINF:-1,' + r, 'https://music.youtube.com/watch?v=' + r); ok++; }
+    else skip++;
+  });
+  if (!ok) return toast('None of the songs in that crate are in the library right now.');
+  download('booth-crate-' + n.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.m3u', lines.join('\n') + '\n', 'audio/x-mpegurl');
+  toast('Saved ' + ok + ' songs to an .m3u file' + (skip ? ' (' + skip + ' not in the library were left out)' : '') + '. Paths are relative to your music folder.');
+}
+$('#crM3u').addEventListener('click', () => crateM3u($('#crSel').value));
+$('#cvM3u').addEventListener('click', () => crateM3u(prevCrate));
 let prevCrate = '';
 function crateEdit(n, fn) { if (!gigOpen('edit a crate')) return; fn(crates[n]); store.set('booth.crates', crates); renderCrateSel(n); const L = $('#cvList'), y = L.scrollTop; crPreview(n); $('#cvList').scrollTop = y; }
 function crPreview(n) {
@@ -4659,7 +4676,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v88';
+const BOOTH_BUILD = 'v89';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
