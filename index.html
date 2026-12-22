@@ -840,6 +840,10 @@ body.giglock #tagBtn{opacity:.5}
     <p class="mini">Pick a folder (a USB stick or a cloud folder is best) and Booth saves a dated backup file of your crates, history, play counts, smart crates, cue points, controller mappings and settings. It keeps the newest 14. Your music files and folder links are not in it.</p>
     <div class="row"><button id="bkPick">Choose backup folder…</button><button id="bkNow">Back up now</button><button id="bkRestore">Restore from a backup…</button><label class="mini"><input type="checkbox" id="bkAuto"> Back up once a day when Booth starts</label></div>
     <div class="status mono" id="bkStat" aria-live="polite">No backup folder chosen yet.</div>
+    <h2>Songs kept on this device</h2>
+    <p class="mini">Some browsers, including the Android app, cannot remember a folder. With this on, songs you add are copied into Booth's own storage so they are still here next time. It uses space on this device, so it suits a few hundred songs rather than a whole library.</p>
+    <div class="row"><label class="mini"><input type="checkbox" id="keepOn"> Keep a copy of songs I add</label><button id="keepClear">Free the space</button></div>
+    <div class="status mono" id="keepStat" aria-live="polite"></div>
     <div id="updBox" hidden>
       <h2>Install an update</h2>
       <p class="mini" id="updVer"></p>
@@ -3219,9 +3223,9 @@ $('#libGroup').addEventListener('change', e => {
   libGroup = e.target.value; libOpenState = {}; store.set('booth.libgroup', libGroup); renderLib();
   if (libGroup === 'bpm' && lib.some(x => x.bpm === undefined)) $('#libStatus').textContent = 'Press Analyze BPM to sort tracks into tempo groups.';
 });
-$('#libFolder').addEventListener('click', () => $('#fileFolder').click());
+$('#libFolder').addEventListener('click', () => { if (!window.showDirectoryPicker && keepOn) toast('This browser cannot keep a folder open. Pick your songs and Booth keeps a copy on this device, so they are here next time.'); $('#fileFolder').click(); });
 $('#libFiles').addEventListener('click', () => $('#fileMulti').click());
-['#fileFolder', '#fileMulti'].forEach(s => $(s).addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; }));
+['#fileFolder', '#fileMulti'].forEach(s => $(s).addEventListener('change', e => { const fl = Array.from(e.target.files); addFiles(fl); e.target.value = ''; keepSave(fl.filter(f => (f.type || '').startsWith('audio/') || (f.type || '').startsWith('video/') || AUDIO_EXT.test(f.name))); }));
 let filterT = 0;
 $('#libFilter').addEventListener('input', () => { clearTimeout(filterT); filterT = setTimeout(renderLibList, lib.length > 5000 ? 140 : 70); });
 $('#libFilter').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; clearTimeout(filterT); renderLibList(); } });
@@ -3726,7 +3730,7 @@ async function writeTagsToFile(it, ch) {
 }
 const writeGroupingToFile = (it, g) => writeTagsToFile(it, { grouping: g }).then(r => r.state);
 
-window.__boothReady = restoreLibrary().then(() => { if (window.showDirectoryPicker && window.indexedDB) return renderRemembered(true); }).catch(() => {});
+window.__boothReady = restoreLibrary().then(restoreKept).then(() => { if (window.showDirectoryPicker && window.indexedDB) return renderRemembered(true); }).catch(() => {});
 // The Windows app calls this right after the page loads, with a user gesture, so folders reconnect with no click.
 window.__boothReconnect = async () => { await window.__boothReady; if (window.__boothGo) await window.__boothGo(); };
 
@@ -4685,7 +4689,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v90';
+const BOOTH_BUILD = 'v91';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
@@ -4837,6 +4841,50 @@ $('#bkRestore').addEventListener('click', () => {
   if ($('#bkAuto').checked && last !== bkDay()) bkRun(false);
 })();
 $('#reqSort').addEventListener('click', () => { const open = reqs.filter(r => !r.done).sort((a, b) => (b.votes || 1) - (a.votes || 1)), done = reqs.filter(r => r.done); reqs = open.concat(done); reqSave(); renderReq(); });
+
+/* ---------- kept copies of added songs (for browsers that cannot remember a folder, such as the Android app) ---------- */
+let keepOn = store.get('booth.keep', !window.showDirectoryPicker), keepBusy = false;
+const keepOk = () => !!(navigator.storage && navigator.storage.getDirectory);
+const keepDir = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('booth-songs', { create: true });
+const keepList = async () => { try { return (await idb.getMeta('kept')) || []; } catch (e) { return []; } };
+async function keepStat() {
+  const l = await keepList(), mb = l.reduce((p, x) => p + (x.s || 0), 0) / 1048576;
+  $('#keepStat').textContent = !keepOk() ? 'This browser cannot keep songs.' : l.length ? l.length + ' songs kept (' + (mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : Math.round(mb) + ' MB') + ').' : 'No songs kept yet.';
+}
+async function keepSave(files) {
+  if (!keepOn || !keepOk() || !files.length || keepBusy) return;
+  keepBusy = true;
+  try {
+    const dir = await keepDir(), have = new Map((await keepList()).map(x => [x.p, x])); let n = 0, stop = '';
+    for (const f of files) {
+      const path = relPaths.get(f) || f.webkitRelativePath || f.name, ex = have.get(path); if (ex && ex.s === f.size) continue;
+      try {
+        const name = ex ? ex.n : 'k' + Date.now().toString(36) + (n++).toString(36) + Math.random().toString(36).slice(2, 6);
+        const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(f); await w.close();
+        have.set(path, { n: name, p: path, s: f.size, m: f.lastModified || 0, t: f.type || '' });
+        if (n % 10 === 0) { await idb.putMeta('kept', [...have.values()]); $('#libStatus').textContent = 'Keeping a copy of your songs… ' + n + ' of ' + files.length; }
+      } catch (e) { stop = /quota/i.test((e.name || '') + (e.message || '')) ? 'Your device is out of space for kept songs.' : 'Could not keep a copy of some songs.'; if (/quota/i.test(stop + (e.name || ''))) break; }
+    }
+    await idb.putMeta('kept', [...have.values()]);
+    toast(stop || ('Kept ' + n + ' song' + (n === 1 ? '' : 's') + ' on this device. They will be here next time.'));
+  } catch (e) { toast('Could not keep a copy of these songs.'); }
+  keepBusy = false; keepStat();
+}
+async function restoreKept() {
+  if (!keepOk()) return;
+  try {
+    const list = await keepList(); if (!list.length) return; const dir = await keepDir(), files = [];
+    for (const k of list) { try { const f = await (await dir.getFileHandle(k.n)).getFile(), nf = new File([f], k.p.split('/').pop(), { type: k.t || f.type, lastModified: k.m || f.lastModified }); relPaths.set(nf, k.p); files.push(nf); } catch (e) {} }
+    if (files.length) { addFiles(files); $('#libStatus').textContent = lib.length + ' tracks in the library (' + files.length + ' kept on this device).'; }
+  } catch (e) {}
+}
+$('#keepOn').checked = keepOn; $('#keepOn').addEventListener('change', e => { keepOn = e.target.checked; store.set('booth.keep', keepOn); });
+$('#keepClear').addEventListener('click', async () => {
+  if (!confirm('Delete the kept copies from this device? Songs added this way will be gone next time you open Booth, until you add them again.')) return;
+  try { await (await navigator.storage.getDirectory()).removeEntry('booth-songs', { recursive: true }); } catch (e) {}
+  await idb.putMeta('kept', []).catch(() => {}); keepStat(); toast('Space freed.');
+});
+keepStat();
 
 let keyCapture = null;
 const keyName = k => (k ? ({ arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', ' ': 'Space' }[k] || k.toUpperCase()) : 'none');
