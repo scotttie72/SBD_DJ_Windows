@@ -1616,9 +1616,12 @@ async function loadPlaylist() {
   setStatus('Could not read that playlist.');
   toast('Could not read that playlist. Private lists, Liked Music and radio mixes often cannot be embedded.');
 }
+const Q_MAX = 5000;
+function capQ(ids, room) { if (ids.length <= room) return ids; toast('Auto DJ holds up to ' + Q_MAX.toLocaleString() + ' songs, so ' + (ids.length - room).toLocaleString() + ' were left out. Use shuffle on load or smaller crates.'); return ids.slice(0, Math.max(0, room)); }
 function playlistReady(ids) {
   ids = Array.from(new Set(ids));
   if ($('#adjShuffle').checked) for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  ids = capQ(ids, Q_MAX);
   auto.queue = ids; auto.pos = -1; auto.nextIdx = -1; auto.preloaded = false; auto.played = new Set();
   const yt = ids.filter(i => !i.startsWith('local:')); addCrateMany(yt); fetchTitles(yt); renderQueue();
   setStatus('Loaded ' + ids.length + ' tracks. Press Start auto DJ.');
@@ -1840,8 +1843,9 @@ function queueInsert(ids, at) {
   ids = dropGhosts(ids); if (!ids.length) return toast('Nothing to add.');
   if (!auto.queue.length) { playlistReady(ids); return; }
   if (auto.on && auto.fading) return toast('Wait for the mix to finish, then change the queue.');
-  const have = new Set(auto.queue), add = ids.filter((id, i) => !have.has(id) && ids.indexOf(id) === i);
+  const have = new Set(auto.queue); let add = ids.filter(id => { if (have.has(id)) return false; have.add(id); return true; });
   if (!add.length) return toast('Those tracks are already in the queue. Drag them inside the queue to move them.');
+  add = capQ(add, Q_MAX - auto.queue.length); if (!add.length) return;
   const q = auto.queue, prev = auto.nextIdx >= 0 ? q[auto.nextIdx] : null; at = Math.max(0, Math.min(q.length, at));
   q.splice(at, 0, ...add); queueRemap(k => (k >= at ? k + add.length : k)); queueFixNext(prev);
   setStatus(add.length + ' added at position ' + (at + 1) + ' (' + q.length + ' in the queue).');
@@ -2943,8 +2947,9 @@ function appendQueue(ids) {
   ids = dropGhosts(ids);
   if (!ids.length) return toast('Nothing to add.');
   if (!auto.queue.length) { playlistReady(ids); return; }
-  const have = new Set(auto.queue); const add = ids.filter(i => !have.has(i));
+  const have = new Set(auto.queue); let add = ids.filter(i => { if (have.has(i)) return false; have.add(i); return true; });
   if (!add.length) return toast('Those tracks are already in the queue.');
+  add = capQ(add, Q_MAX - auto.queue.length); if (!add.length) return;
   auto.queue.push(...add); renderQueue(); setStatus(add.length + ' tracks added to the queue (' + auto.queue.length + ' total).');
   toast(add.length + ' added to the Auto DJ queue.');
 }
@@ -4205,13 +4210,15 @@ if (!window.showDirectoryPicker) { $('#tagWrite').checked = false; $('#tagWrite'
 }
 
 /* ---------- side list: songs lined up to play next ---------- */
-var sideList = store.get('booth.sidelist', []);
+const SL_MAX = 5000;
+var sideList = (() => { const l = store.get('booth.sidelist', []); if (!Array.isArray(l)) return []; const seen = new Set(), out = []; for (const e of l) { if (e && e.k && !seen.has(e.k)) { seen.add(e.k); out.push(e); if (out.length >= SL_MAX) break; } } return out; })();
+let slShow = 300;
 const slSave = () => store.set('booth.sidelist', sideList);
 function slAdd(items, quiet) {
-  let n = 0;
-  items.forEach(it => { const k = trackKey(it); if (!sideList.some(x => x.k === k)) { sideList.push({ k, t: labelOf(it), ti: it.title || it.name, ar: it.artist || '', g: it.grouping || '' }); n++; } });
+  let n = 0, full = 0; const have = new Set(sideList.map(x => x.k));
+  for (const it of items) { const k = trackKey(it); if (have.has(k)) continue; if (sideList.length >= SL_MAX) { full++; continue; } have.add(k); sideList.push({ k, t: labelOf(it), ti: it.title || it.name, ar: it.artist || '', g: it.grouping || '' }); n++; }
   slSave(); renderSide();
-  toast(n ? n + ' added to the side list.' : 'Already on the side list.');
+  toast((n ? n + ' added to the side list.' : 'Already on the side list.') + (full ? ' The side list holds up to ' + SL_MAX.toLocaleString() + ' songs, so ' + full.toLocaleString() + ' were left out. Use a crate for bigger collections.' : ''));
 }
 let slPend = 0;
 function renderSide() {
@@ -4227,6 +4234,7 @@ function slDraw() {
   const frag = document.createDocumentFragment();
   const btn = (t, title, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.title = title; b.setAttribute('aria-label', title); if (dis) b.disabled = true; b.onclick = fn; return b; };
   sideList.forEach((e, i) => {
+    if (i >= slShow) return;
     const it = byKey[e.k];
     const card = document.createElement('div'); card.className = 'rq sl' + (it && isPlayed(it) ? ' played' : ''); card.dataset.k = e.k; card.draggable = true; const main = document.createElement('div'); main.className = 'slmain';
     const t = document.createElement('div'); t.className = 'rqt'; t.textContent = it ? (it.title || it.name) : (e.ti || e.t); main.append(t);
@@ -4245,6 +4253,7 @@ function slDraw() {
       btn('×', 'Remove from the side list', () => { sideList.splice(i, 1); slSave(); slDraw(); }));
     const nn = document.createElement('span'); nn.className = 'sln'; nn.textContent = String(i + 1); card.append(nn, main, bar); if (off) card.classList.add('off'); frag.append(card);
   });
+  if (sideList.length > slShow) { const more = document.createElement('button'); more.type = 'button'; more.className = 'slmore'; more.textContent = 'Show ' + Math.min(300, sideList.length - slShow) + ' more (' + (sideList.length - slShow).toLocaleString() + ' not shown)'; more.onclick = () => { slShow += 300; slDraw(); }; frag.append(more); }
   box.replaceChildren(frag); slCount();
 }
 $('#libSide').addEventListener('click', () => {
@@ -4261,7 +4270,7 @@ $('#slToAuto').addEventListener('click', () => {
 $('#slClear').addEventListener('click', e => {
   const b = e.currentTarget;
   if (!b.dataset.armed) { b.textContent = 'Sure?'; b.dataset.armed = setTimeout(() => { delete b.dataset.armed; b.textContent = 'Clear list'; }, 3000); return; }
-  clearTimeout(+b.dataset.armed); delete b.dataset.armed; b.textContent = 'Clear list'; sideList = []; slSave(); slDraw();
+  clearTimeout(+b.dataset.armed); delete b.dataset.armed; b.textContent = 'Clear list'; sideList = []; slShow = 300; slSave(); slDraw();
 });
 slDraw();
 
@@ -4676,7 +4685,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v89';
+const BOOTH_BUILD = 'v90';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
