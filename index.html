@@ -620,6 +620,7 @@ body.giglock #tagBtn{opacity:.5}
       <button id="m3uBtn" title="Import an .m3u or .m3u8 playlist as a crate. Open your music folder first so Booth can find the files.">Import M3U</button>
       <input type="file" id="m3uFile" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain" hidden>
       <button id="libReread" title="Read the tags (title, artist, grouping and so on) from the files again, ignoring what Booth saved earlier">Re-read tags</button>
+      <button id="bpmWhy" title="Check the tracks that show no BPM: fills in any BPM that is in the file tags and writes a short report of the ones that still have none">Fix missing BPM</button>
       <button id="libAnalyze" title="Detect the BPM of every track so you can group by tempo">Analyze BPM</button>
         <label class="chk" title="While no deck is playing, Booth quietly works out the BPM, key and loudness of tracks that do not have them yet."><input type="checkbox" id="autoAn"> Analyze in the background</label>
         <label class="chk" title="Rescan quietly when you come back to Booth (at most every two minutes)"><input type="checkbox" id="libAutoRefresh"> Auto-refresh</label>
@@ -2532,7 +2533,7 @@ async function bgKick() {
   try {
     const ab = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await it.file.arrayBuffer());
     const L = measureLoud(ab); it.lufs = L.lufs; it.pk = L.pk;
-    if (it.bpm === undefined) { it.bpm = detectBpm(ab); it.an = true; }
+    if (it.bpm === undefined) { it.bpm = it.tagBpm || detectBpm(ab); it.an = true; }
     if (!it.key) { const k = await detectKey(ab); if (k) { it.key = k; it.keyDet = true; } }
   } catch (e) { it.lufs = null; }
   cachePut(it); bgN++;
@@ -2634,6 +2635,7 @@ function id3Text(d) {
   else if (enc === 3) label = 'utf-8';
   return firstStr(new TextDecoder(label).decode(body).replace(/^﻿/, ''));
 }
+const unsyncId3 = d => { const o = []; for (let i = 0; i < d.length; i++) { o.push(d[i]); if (d[i] === 0xFF && d[i + 1] === 0) i++; } return Uint8Array.from(o); };
 const ID3MAP = { TIT2: 'title', TT2: 'title', TPE1: 'artist', TP1: 'artist', TPE2: 'albumArtist', TP2: 'albumArtist', TALB: 'album', TAL: 'album', TCON: 'genre', TCO: 'genre',
   TDRC: 'year', TIT1: 'grouping', GRP1: 'grouping', TT1: 'grouping', TYER: 'year', TYE: 'year', TBPM: 'bpm', TBP: 'bpm', TKEY: 'key', TKE: 'key', TRCK: 'track', TRK: 'track' };
 async function id3v2(f) {
@@ -2647,17 +2649,21 @@ async function id3v2(f) {
   while (pos + hl <= end) {
     const fh = await get(pos, hl);
     if (!fh[0]) break;
-    const sz = ver === 2 ? (fh[3] << 16) | (fh[4] << 8) | fh[5] : ver === 4 ? sync32(fh, 4) : u32(fh, 4);
+    let sz = ver === 2 ? (fh[3] << 16) | (fh[4] << 8) | fh[5] : ver === 4 ? sync32(fh, 4) : u32(fh, 4);
+    if (ver === 4 && (fh[4] | fh[5] | fh[6] | fh[7]) & 0x80) sz = u32(fh, 4); /* some taggers write v2.4 sizes without the 7-bit packing */
     if (sz <= 0 || pos + hl + sz > end) break;
     const key = ID3MAP[ascii(fh, 0, il)];
-    if (key && sz < 4096) out[key] = id3Text(await get(pos + hl, sz));
+    if (key && sz < 4096) { let fd = await get(pos + hl, sz); if (h[5] & 0x80) fd = unsyncId3(fd); out[key] = id3Text(fd); }
     else if (ascii(fh, 0, il) === 'TXXX' && sz < 4096) {
       const raw = await get(pos + hl, sz), enc = raw[0], label = enc === 1 ? (raw[1] === 0xFE ? 'utf-16be' : 'utf-16le') : enc === 2 ? 'utf-16be' : enc === 3 ? 'utf-8' : 'windows-1252';
       const parts = new TextDecoder(label).decode(raw.subarray(1)).replace(/\uFEFF/g, '').split('\0');
-      if (parts[0] && parts[0].trim().toLowerCase() === 'grouping' && parts[1] && !out.grouping) out.grouping = firstStr(parts[1]);
+      const pn = parts[0] ? parts[0].trim().toLowerCase() : '';
+      if (pn === 'grouping' && parts[1] && !out.grouping) out.grouping = firstStr(parts[1]);
+      else if ((pn === 'bpm' || pn === 'tempo') && parts[1] && !out.bpmX) out.bpmX = firstStr(parts[1]);
     }
     pos += hl + sz;
   }
+  if (!out.bpm && out.bpmX) out.bpm = out.bpmX; delete out.bpmX;
   return out;
 }
 async function id3v1(f) {
@@ -2761,7 +2767,7 @@ async function readTags(file) {
   if (gm) g = gm[2] || GEN[+gm[1]] || ''; else if (/^\d+$/.test(g)) g = GEN[+g] || '';
   if (g) clean.genre = g;
   const y = (String(t.year || '').match(/(19|20)\d\d/) || [])[0]; if (y) clean.year = y;
-  const bpm = parseFloat(String(t.bpm || '').replace(',', '.')); if (bpm >= 40 && bpm <= 250) clean.tagBpm = Math.round(bpm * 10) / 10;
+  const bpm = parseFloat(String(t.bpm || '').replace(',', '.')); if (bpm >= 30 && bpm <= 300) clean.tagBpm = Math.round(bpm * 10) / 10;
   const k = camelot(String(t.key || '')); if (k) clean.key = k;
   const tr = parseInt(String(t.track || ''), 10); if (tr > 0) clean.track = tr;
   return clean;
@@ -2777,7 +2783,7 @@ function pumpTags() {
       TAGKEYS.forEach(k => { delete it[k]; });
       Object.assign(it, t); applyOverride(it);
       if (!it.artist) { const m = it.name.match(/^(.+?)\s+-\s+(.+)$/); if (m) { it.artist = m[1].trim(); it.title = it.title || m[2].trim(); } }
-      if (it.tagBpm && it.bpm === undefined) it.bpm = it.tagBpm;
+      if (it.tagBpm && !it.bpm) it.bpm = it.tagBpm;
     }).catch(() => {}).finally(() => {
       tagBusy--; tagDone++;
       if (!tagQueue.length && !tagBusy) {
@@ -2903,7 +2909,7 @@ async function restoreLibrary() {
     return { id, ghost: true, file: { size: e.s, lastModified: e.m, name: base }, path: e.p, name: base.replace(/\.[^.]+$/, ''), folder: parts.slice(0, -1).join('/') };
   });
   let hits = []; try { hits = await idb.getMany(items.map(tagKey)); } catch (e) {}
-  items.forEach((it, i) => { const v = hits[i]; if (v && v.t && Object.keys(v.t).length) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; it.bpm = v.bpm; it.introAt = v.introAt; } if (v.lufs !== undefined) { it.lufs = v.lufs; it.pk = v.pk; } if (v.kd && !it.key) { it.key = v.kd; it.keyDet = true; } } else { applyTags(it, {}); } lib.push(it); libById[it.id] = it; });
+  items.forEach((it, i) => { const v = hits[i]; if (v && v.t && Object.keys(v.t).length) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; if (v.bpm || !it.tagBpm) it.bpm = v.bpm; it.introAt = v.introAt; } if (v.lufs !== undefined) { it.lufs = v.lufs; it.pk = v.pk; } if (v.kd && !it.key) { it.key = v.kd; it.keyDet = true; } } else { applyTags(it, {}); } lib.push(it); libById[it.id] = it; });
   lib.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
   $('#libStatus').textContent = lib.length + ' tracks loaded from your saved library. They play once your folder is reconnected.';
   renderLib();
@@ -2911,7 +2917,7 @@ async function restoreLibrary() {
 const tagKey = it => it.path + '|' + it.file.size + '|' + (it.file.lastModified || 0);
 const cacheBuf = []; let cacheTimer = 0;
 function cachePut(it) {
-  cacheBuf.push([tagKey(it), { t: it._t || {}, an: !!it.an, bpm: it.an ? it.bpm : undefined, introAt: it.introAt, len: it.dur, lufs: it.lufs, pk: it.pk, kd: it.keyDet ? it.key : undefined }]);
+  cacheBuf.push([tagKey(it), { tv: 2, t: it._t || {}, an: !!it.an, bpm: it.an ? it.bpm : undefined, introAt: it.introAt, len: it.dur, lufs: it.lufs, pk: it.pk, kd: it.keyDet ? it.key : undefined }]);
   if (cacheBuf.length >= 500) flushCache(); else { clearTimeout(cacheTimer); cacheTimer = setTimeout(flushCache, 800); }
 }
 function flushCache() { clearTimeout(cacheTimer); if (!cacheBuf.length) return; const batch = cacheBuf.splice(0); idb.putMany(batch).catch(() => {}); }
@@ -2928,14 +2934,14 @@ function applyOverride(it) {
 function applyTags(it, t) {
   Object.assign(it, t); applyOverride(it);
   if (!it.artist) { const m = it.name.match(/^(.+?)\s+-\s+(.+)$/); if (m) { it.artist = m[1].trim(); it.title = it.title || m[2].trim(); } }
-  if (it.tagBpm && it.bpm === undefined) it.bpm = it.tagBpm;
+  if (it.tagBpm && !it.bpm) it.bpm = it.tagBpm;
 }
 async function loadCachedTags(items) {
   let hits; try { hits = await idb.getMany(items.map(tagKey)); } catch (e) { return items; }
   const rest = [];
   items.forEach((it, i) => {
     const v = hits[i];
-    if (v && v.t) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; it.bpm = v.bpm; it.introAt = v.introAt; } if (v.lufs !== undefined) { it.lufs = v.lufs; it.pk = v.pk; } if (v.kd && !it.key) { it.key = v.kd; it.keyDet = true; } }
+    if (v && v.t && (v.tv === 2 || v.t.tagBpm)) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; if (v.bpm || !it.tagBpm) it.bpm = v.bpm; it.introAt = v.introAt; } if (v.lufs !== undefined) { it.lufs = v.lufs; it.pk = v.pk; } if (v.kd && !it.key) { it.key = v.kd; it.keyDet = true; } }
     else rest.push(it);
   });
   return rest;
@@ -3204,7 +3210,7 @@ async function analyzeAll() {
   for (const it of todo) {
     if (!analyzing) break;
     btn.textContent = 'Stop (' + n + '/' + todo.length + ')';
-    try { const r = await analyzeFile(it); it.bpm = r ? r.bpm : 0; } catch (e) { it.bpm = 0; }
+    try { const r = await analyzeFile(it); it.bpm = it.tagBpm || (r ? r.bpm : 0); } catch (e) { it.bpm = it.tagBpm || 0; }
     it.an = true; cachePut(it);
     n++; await sleep(20);
     if (n % 10 === 0 && libGroup === 'bpm') renderLib();
@@ -3214,6 +3220,39 @@ async function analyzeAll() {
   renderLib();
 }
 $('#libAnalyze').addEventListener('click', analyzeAll);
+async function bpmWhy(f) {
+  const h = await rb(f, 0, 12), m = ascii(h, 0, 4); let t = null, fmt = '';
+  try {
+    if (m.startsWith('ID3')) { fmt = 'MP3 with ID3v2.' + h[3]; t = await id3v2(f); }
+    else if (m === 'fLaC') { fmt = 'FLAC'; t = await flacTags(f); }
+    else if (m === 'OggS') { fmt = 'Ogg/Opus'; t = await oggTags(f); }
+    else if (ascii(h, 4, 4) === 'ftyp') { fmt = 'M4A/MP4'; t = await mp4Tags(f); }
+    else if (m === 'RIFF') fmt = 'WAV (Booth does not read tags from WAV files)';
+    else if (m === 'FORM') fmt = 'AIFF (Booth does not read tags from AIFF files)';
+    else fmt = 'no ID3v2 tag at the start (MP3 with only an APE tag or none)';
+  } catch (e) { return fmt + ': the tag could not be read'; }
+  if (!t) return fmt + ': no tag found';
+  const raw = t.bpm == null ? '' : String(t.bpm).trim();
+  if (!raw) return fmt + ': tag has no BPM field';
+  const n = parseFloat(raw.replace(',', '.'));
+  if (!(n >= 30 && n <= 300)) return fmt + ': BPM tag says "' + raw + '", which is outside 30 to 300';
+  return fmt + ': BPM tag "' + raw + '" is fine';
+}
+$('#bpmWhy').addEventListener('click', async () => {
+  const bad = lib.filter(x => !x.ghost && x.file && !x.bpm);
+  if (!bad.length) return toast('Every track has a BPM.');
+  const btn = $('#bpmWhy'); btn.disabled = true; let fixed = 0; const rows = [];
+  for (let i = 0; i < bad.length; i++) {
+    const it = bad[i]; btn.textContent = 'Checking ' + (i + 1) + '/' + bad.length;
+    try { const t = await readTags(it.file); if (t.tagBpm) { it._t = t; Object.assign(it, t); it.bpm = t.tagBpm; cachePut(it); fixed++; continue; } } catch (e) {}
+    rows.push(it.path + '\t' + await bpmWhy(it.file).catch(() => 'could not be read'));
+  }
+  flushCache(); btn.disabled = false; btn.textContent = 'Fix missing BPM'; renderLib();
+  $('#libStatus').textContent = 'Found a BPM tag for ' + fixed + ' of ' + bad.length + ' tracks. ' + rows.length + ' still have none.';
+  if (rows.length) { download('booth-missing-bpm-' + stamp() + '.txt', rows.length + ' tracks have no BPM in their tags:\n\n' + rows.join('\n'), 'text/plain'); toast('Saved a report of the ' + rows.length + ' tracks that still have no BPM.'); }
+  else toast('Fixed ' + fixed + ' tracks.');
+});
+
 $('#autoGain').checked = autoGain; $('#autoAn').checked = autoAn;
 $('#autoGain').addEventListener('change', e => { autoGain = e.target.checked; store.set('booth.autogain', autoGain); ['A', 'B'].forEach(k => { const d = decks[k]; if (d.local && d.lp.current()) applyTrim(d, d.lp.current()); else AE.setTrim(d, 0); }); toast(autoGain ? 'Volume matching on.' : 'Volume matching off.'); });
 $('#autoAn').addEventListener('change', e => { autoAn = e.target.checked; store.set('booth.autoan', autoAn); if (autoAn) bgSoon(500); else bgStat(''); });
@@ -4689,7 +4728,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v91';
+const BOOTH_BUILD = 'v92';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
