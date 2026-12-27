@@ -2779,7 +2779,7 @@ function pumpTags() {
   while (tagBusy < (bgDeckBusy() ? 1 : 12) && tagQueue.length) {
     const it = tagQueue.shift(); tagBusy++;
     readTags(it.file).then(t => {
-      it._t = t; if (Object.keys(t).length) cachePut(it); else tagEmpty++;
+      it._t = t; cachePut(it); if (!Object.keys(t).length) tagEmpty++;
       TAGKEYS.forEach(k => { delete it[k]; });
       Object.assign(it, t); applyOverride(it);
       if (!it.artist) { const m = it.name.match(/^(.+?)\s+-\s+(.+)$/); if (m) { it.artist = m[1].trim(); it.title = it.title || m[2].trim(); } }
@@ -2909,7 +2909,7 @@ async function restoreLibrary() {
     return { id, ghost: true, file: { size: e.s, lastModified: e.m, name: base }, path: e.p, name: base.replace(/\.[^.]+$/, ''), folder: parts.slice(0, -1).join('/') };
   });
   let hits = []; try { hits = await idb.getMany(items.map(tagKey)); } catch (e) {}
-  items.forEach((it, i) => { const v = hits[i]; if (v && v.t && Object.keys(v.t).length) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; if (v.bpm || !it.tagBpm) it.bpm = v.bpm; it.introAt = v.introAt; } if (v.lufs !== undefined) { it.lufs = v.lufs; it.pk = v.pk; } if (v.kd && !it.key) { it.key = v.kd; it.keyDet = true; } } else { applyTags(it, {}); } lib.push(it); libById[it.id] = it; });
+  items.forEach((it, i) => { const v = hits[i]; if (v && v.t) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; if (v.bpm || !it.tagBpm) it.bpm = v.bpm; it.introAt = v.introAt; } if (v.lufs !== undefined) { it.lufs = v.lufs; it.pk = v.pk; } if (v.kd && !it.key) { it.key = v.kd; it.keyDet = true; } } else { applyTags(it, {}); } lib.push(it); libById[it.id] = it; });
   lib.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
   $('#libStatus').textContent = lib.length + ' tracks loaded from your saved library. They play once your folder is reconnected.';
   renderLib();
@@ -2941,7 +2941,7 @@ async function loadCachedTags(items) {
   const rest = [];
   items.forEach((it, i) => {
     const v = hits[i];
-    if (v && v.t && (v.tv === 2 || v.t.tagBpm)) { it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; if (v.bpm || !it.tagBpm) it.bpm = v.bpm; it.introAt = v.introAt; } if (v.lufs !== undefined) { it.lufs = v.lufs; it.pk = v.pk; } if (v.kd && !it.key) { it.key = v.kd; it.keyDet = true; } }
+    if (v && v.t) { if (v.tv !== 2 && !v.t.tagBpm) rest.push(it); it._t = v.t; applyTags(it, v.t); if (v.len !== undefined) it.dur = v.len; if (v.an) { it.an = true; if (v.bpm || !it.tagBpm) it.bpm = v.bpm; it.introAt = v.introAt; } if (v.lufs !== undefined) { it.lufs = v.lufs; it.pk = v.pk; } if (v.kd && !it.key) { it.key = v.kd; it.keyDet = true; } }
     else rest.push(it);
   });
   return rest;
@@ -4728,7 +4728,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v92';
+const BOOTH_BUILD = 'v93';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
