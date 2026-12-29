@@ -2903,7 +2903,7 @@ function addFiles(files) {
   });
   lib.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
   $('#libStatus').textContent = lib.length + ' tracks in the library' + (revived ? ' (' + revived + ' reconnected)' : (fresh.length + retag.length) < arr.length ? ' (' + (arr.length - fresh.length - retag.length) + ' already there)' : '') + (!arr.length ? '. No audio files found in that selection.' : (fresh.length || retag.length) ? '. Reading tags…' : '.');
-  renderLib(); saveIndex();
+  renderLib(); saveIndex(); clearTimeout(addFiles.st); addFiles.st = setTimeout(() => { try { if (!$('#setPanel').hidden) renderSet(); } catch (e) {} }, 700);
   if (retag.length) queueTags(retag);
   if (fresh.length) loadCachedTags(fresh).then(rest => {
     if (rest.length) queueTags(rest);
@@ -3796,7 +3796,7 @@ async function writeTagsToFile(it, ch) {
 }
 const writeGroupingToFile = (it, g) => writeTagsToFile(it, { grouping: g }).then(r => r.state);
 
-window.__boothReady = restoreLibrary().then(restoreKept).then(() => { if (window.showDirectoryPicker && window.indexedDB) return renderRemembered(true); }).catch(() => {});
+window.__boothReady = restoreLibrary().then(restoreKept).then(() => { if (window.showDirectoryPicker && window.indexedDB) return renderRemembered(true); }).catch(() => {}).then(() => { try { renderSet(); } catch (e) {} });
 // The Windows app calls this right after the page loads, with a user gesture, so folders reconnect with no click.
 window.__boothReconnect = async () => { await window.__boothReady; if (window.__boothGo) await window.__boothGo(); };
 
@@ -4349,6 +4349,7 @@ let setLog = store.get('booth.setlog', []);
 function logSet(d) {
   const it = d.local ? d.lp.current() : null;
   const e = { t: Date.now(), deck: d.id, title: d.titleShown, bpm: d.bpm || 0, key: it && it.key || '', path: it ? it.path : '', vid: !d.local && d.vid ? d.vid : '' };
+  if (!it) { try { const dr = Math.round(d.player.getDuration() || 0); if (dr > 0) e.dur = dr; const au = (d.player.getVideoData() || {}).author; if (au) e.author = String(au).replace(/\s*-\s*Topic$/i, '').replace(/VEVO$/i, '').trim(); } catch (x) {} }
   if (it) { if (it.artist) e.artist = it.artist; if (it.dur) e.dur = Math.round(it.dur); if (it.grouping) e.grouping = it.grouping; const y = yearOf(it); if (y) e.year = y; }
   if (!setLog.some(x => songId(x) === songId(e))) { setLog.push(e); if (setLog.length > 500) setLog.shift(); store.set('booth.setlog', setLog); renderSet(); }
   if (!history.some(x => songId(x) === songId(e) && dayKey(x.t) === dayKey(e.t))) histAdd(e);
@@ -4360,7 +4361,7 @@ const SET_COLS = [
   { k: 'n', h: '#', v: (e, i) => i, num: 1, cls: 'num h-n' },
   { k: 'time', h: 'Time', v: e => e.t, num: 1, cls: 'h-tm' },
   { k: 'deck', h: 'Deck', v: e => e.deck || '', cls: 'h-dk' },
-  { k: 'title', h: 'Title', v: e => String(e.title || '').toLowerCase(), cls: '' },
+  { k: 'title', h: 'Title', v: (e, i, x) => String(x.title || '').toLowerCase(), cls: '' },
   { k: 'artist', h: 'Artist', v: (e, i, x) => String(x.artist || '').toLowerCase(), cls: 'h-art' },
   { k: 'len', h: 'Length', v: (e, i, x) => x.dur || 0, num: 1, cls: 'num h-len' },
   { k: 'bpm', h: 'BPM', v: e => e.bpm || 0, num: 1, cls: 'num h-bpm' },
@@ -4368,8 +4369,11 @@ const SET_COLS = [
   { k: 'grouping', h: 'Grouping', v: (e, i, x) => String(x.grouping || '').toLowerCase(), cls: 'h-grp' },
   { k: 'year', h: 'Year', v: (e, i, x) => +x.year || 0, num: 1, cls: 'num h-yr' }
 ];
-let setSort = null;
-function setInfo(e, byPath) { const it = e.path ? byPath[e.path] : null; return { artist: e.artist || (it && (it.artist || it.albumArtist)) || '', dur: e.dur || (it && it.dur) || 0, key: e.key || (it && it.key) || '', grouping: e.grouping || (it && it.grouping) || '', year: e.year || (it && yearOf(it)) || '' }; }
+let setSort = null, setEmpty = new Set();
+const splitAT = t => { const m = String(t || '').match(/^(.{1,80}?)\s+[\u2014\u2013-]\s+(.+)$/); return m ? { artist: m[1].trim(), title: m[2].trim() } : null; };
+function setInfo(e, byPath, byLab) { const it = (e.path && byPath[e.path]) || (byLab && byLab[String(e.title || '').toLowerCase()]) || null, own = e.artist || (it && (it.artist || it.albumArtist)) || '', sp = !own && splitAT(e.title);
+  let ttl = sp ? sp.title : e.title; if (own && ttl) { const q = ttl.toLowerCase(), a = own.toLowerCase(); if (q.startsWith(a)) { const m = ttl.slice(own.length).match(/^\s+[\u2014\u2013-]\s+(.+)$/); if (m) ttl = m[1]; } }
+  return { title: ttl, artist: own || (sp ? sp.artist : '') || e.author || '', dur: e.dur || (it && it.dur) || 0, key: e.key || (it && it.key) || '', grouping: e.grouping || (it && it.grouping) || '', year: e.year || (it && yearOf(it)) || '' }; }
 function drawSetHead() {
   const h = $('#setHead'); h.replaceChildren();
   SET_COLS.forEach(c => {
@@ -4390,8 +4394,8 @@ function renderSet() {
   const el = $('#setList'); el.innerHTML = '';
   if (!$('#setHead').children.length) drawSetHead();
   if (!setLog.length) { el.innerHTML = '<div class="empty">Nothing played yet.</div>'; $('#setStat').textContent = 'Tracks are logged when they become audible in the mix.'; return; }
-  const byPath = {}; lib.forEach(it => { if (it.path) byPath[it.path] = it; });
-  let rows = setLog.map((e, i) => ({ e, i, x: setInfo(e, byPath) }));
+  const byPath = {}, byLab = {}; lib.forEach(it => { if (it.path) byPath[it.path] = it; const l = labelOf(it).toLowerCase(); if (l && !byLab[l]) byLab[l] = it; });
+  let rows = setLog.map((e, i) => ({ e, i, x: setInfo(e, byPath, byLab) }));
   if (setSort) {
     const c = SET_COLS.find(z => z.k === setSort.k), dir = setSort.dir === 'desc' ? -1 : 1;
     rows = rows.map(r => ({ r, v: c.v(r.e, r.i, r.x) })).sort((A, B) => {
@@ -4401,10 +4405,12 @@ function renderSet() {
       return (q * dir) || (A.r.i - B.r.i);
     }).map(z => z.r);
   }
+  const em = new Set(); [['artist', 'artist'], ['len', 'dur'], ['key', 'key'], ['grouping', 'grouping'], ['year', 'year']].forEach(([k, f]) => { if (!rows.some(r => r.x[f])) em.add(k); }); if (!setLog.some(e => e.bpm)) em.add('bpm');
+  if ([...em].join() !== [...setEmpty].join()) { setEmpty = em; try { colApply(); } catch (x) {} }
   const cell = (cls, text, title) => { const s = document.createElement('span'); s.className = 'c ' + cls; s.textContent = text; if (title) s.title = title; return s; };
   rows.forEach(({ e, i, x }) => {
     const row = document.createElement('div'); row.className = 'item';
-    const n = cell('num c-n', String(i + 1)), t = document.createElement('div'); t.className = 't'; t.textContent = e.title; t.title = e.title || '';
+    const n = cell('num c-n', String(i + 1)), t = document.createElement('div'); t.className = 't'; t.textContent = x.title; t.title = e.title || '';
     row.append(n, cell('c-tm', hhmm(e.t)), cell('c-dk', e.deck || ''), t, cell('c-art', x.artist, x.artist), cell('num c-len', x.dur ? fmt(x.dur) : ''), cell('num c-bpm', e.bpm ? String(Math.round(e.bpm)) : ''), cell('c-key', x.key), cell('c-grp', x.grouping, x.grouping), cell('num c-yr', x.year));
     el.append(row);
   });
@@ -4509,9 +4515,10 @@ let colHidden = new Set(store.get('booth.colhide', []));
 function colApply() {
   let st = document.getElementById('colStyle'); if (!st) { st = document.createElement('style'); st.id = 'colStyle'; document.head.append(st); }
   const tpl = ['22px', 'minmax(0,2.4fr)'].concat(OPT_COLS.filter(c => !colHidden.has(c[0])).map(c => c[2]), ['142px']).join(' ');
-  const stpl = ['30px', '46px', '34px', 'minmax(0,2.4fr)'].concat(OPT_COLS.filter(c => c[0] !== 'plays' && !colHidden.has(c[0])).map(c => c[2])).join(' ');
+  const stpl = ['30px', '46px', '34px', 'minmax(0,2.4fr)'].concat(OPT_COLS.filter(c => c[0] !== 'plays' && !colHidden.has(c[0]) && !setEmpty.has(c[0])).map(c => c[2])).join(' ');
   let css = '@media (min-width:821px){#libList .item,#libHead{--lcols:' + tpl + '}#setList .item,#setHead{--scols:' + stpl + '}}';
   OPT_COLS.forEach(c => { if (colHidden.has(c[0])) css += '#libList .item .c-' + c[3] + ',#libHead .h-' + c[3] + ',#setList .item .c-' + c[3] + ',#setHead .h-' + c[3] + '{display:none!important}'; });
+  setEmpty.forEach(k => { const c = OPT_COLS.find(z => z[0] === k); if (c) css += '#setList .item .c-' + c[3] + ',#setHead .h-' + c[3] + '{display:none!important}'; });
   st.textContent = css;
 }
 function colDraw() {
@@ -4852,7 +4859,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v98';
+const BOOTH_BUILD = 'v100';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
