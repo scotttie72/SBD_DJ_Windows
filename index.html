@@ -724,6 +724,7 @@ body.giglock #tagBtn{opacity:.5}
       </label>
       <button id="mainNames" hidden title="Allows the device list to show names instead of numbers. Nothing is recorded.">Show device names</button>
     </div>
+    <div class="row"><button id="audReset" title="Wake the sound output and reopen the device. Use it if a deck plays but you hear nothing.">Reset sound output</button><label class="mini" title="Plays an inaudible signal so Windows, USB and Bluetooth devices do not go to sleep between songs"><input type="checkbox" id="keepAud"> Keep the sound device awake</label></div>
     <div class="status mono" id="mainNote">Local files follow this choice. YouTube decks play through the system default output.</div>
     <div class="row">
       <label>Headphone output
@@ -2175,6 +2176,7 @@ const AE = {
     AE.cueBus.connect(AE.cueLvl); AE.cueLvl.connect(AE.hpSum); AE.hpm.connect(AE.hpSum);
     if (AE.mainId && c.setSinkId) c.setSinkId(AE.mainId).then(() => AE.route()).catch(() => { $('#mainNote').textContent = 'The saved output device is not available, so the system default is used.'; });
     AE.route();
+    if (AE.keepAlive) AE.keepAlive();
     return c;
   },
   wake() { if (AE.ctx && AE.ctx.state === 'suspended') AE.ctx.resume().catch(() => {}); },
@@ -4728,7 +4730,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v93';
+const BOOTH_BUILD = 'v94';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
@@ -4924,6 +4926,44 @@ $('#keepClear').addEventListener('click', async () => {
   await idb.putMeta('kept', []).catch(() => {}); keepStat(); toast('Space freed.');
 });
 keepStat();
+
+
+
+/* ---------- keep the sound output alive after idle, sleep or a device change ---------- */
+AE.recover = async function (hard) {
+  const c = AE.ctx; if (!c || c.state === 'closed') return false;
+  try { if (c.state !== 'running') await c.resume(); } catch (e) {}
+  if ((hard || c.state !== 'running') && c.setSinkId) { try { await c.setSinkId(AE.mainId || ''); AE.route(); await c.resume(); } catch (e) {} }
+  AE.keepAlive();
+  return c.state === 'running';
+};
+AE.keepAlive = function () {
+  const c = AE.ctx, on = store.get('booth.keepaud', true);
+  if (!c) return;
+  if (!on || c.state === 'closed') { if (AE.ka) { try { AE.ka.src.stop(); AE.ka.g.disconnect(); } catch (e) {} AE.ka = null; } return; }
+  if (AE.ka && AE.ka.ctx === c) return;
+  try {
+    const len = c.sampleRate, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(), g = c.createGain(); src.buffer = buf; src.loop = true; g.gain.value = 3e-5; /* about -90 dB, below what any speaker can reproduce */
+    src.connect(g); g.connect(c.destination); src.start(); AE.ka = { ctx: c, src, g };
+  } catch (e) {}
+};
+let audSeen = Date.now(), audTick = Date.now(), audDeb = 0;
+const audPlaying = () => { try { return bgDeckBusy() || PV.playing(); } catch (e) { return false; } };
+const audTouch = () => { const idle = Date.now() - audSeen > 5 * 60 * 1000; audSeen = Date.now(); if (AE.ctx && (AE.ctx.state !== 'running' || idle)) AE.recover(idle && !audPlaying()); };
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, audTouch, true));
+addEventListener('focus', audTouch);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') audTouch(); });
+setInterval(() => {
+  const n = Date.now(), gap = n - audTick; audTick = n;
+  if (gap > 20000 && AE.ctx) AE.recover(true); /* the computer was asleep */
+  else if (AE.ctx && AE.ctx.state !== 'running' && audPlaying()) AE.recover(false);
+}, 3000);
+try { navigator.mediaDevices.addEventListener('devicechange', () => { clearTimeout(audDeb); audDeb = setTimeout(() => { if (AE.ctx) AE.recover(true); }, 800); }); } catch (e) {}
+$('#keepAud').checked = store.get('booth.keepaud', true);
+$('#keepAud').addEventListener('change', e => { store.set('booth.keepaud', e.target.checked); AE.keepAlive(); });
+$('#audReset').addEventListener('click', async () => { AE.init(); const ok = await AE.recover(true); toast(ok ? 'Sound output reset.' : 'The sound output did not start. Check the device in the Main sound output list.'); });
 
 let keyCapture = null;
 const keyName = k => (k ? ({ arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', ' ': 'Space' }[k] || k.toUpperCase()) : 'none');
