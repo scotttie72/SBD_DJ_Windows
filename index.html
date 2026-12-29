@@ -86,7 +86,7 @@ input[type=text],input[type=number],input[type=password],select{background:var(-
 #setHead .h[aria-sort]:not([aria-sort=none]){color:var(--accent)}
 #setHead .h[aria-sort=ascending]::after{content:' \25B2';font-size:9px}
 #setHead .h[aria-sort=descending]::after{content:' \25BC';font-size:9px}
-@media (max-width:820px){#setList .item,#setHead{--scols:26px 44px minmax(0,2fr) minmax(0,1.3fr) 44px}#setList .item .c-dk,#setList .item .c-len,#setList .item .c-key,#setList .item .c-grp,#setList .item .c-yr,#setHead .h-dk,#setHead .h-len,#setHead .h-key,#setHead .h-grp,#setHead .h-yr{display:none!important}}
+@media (max-width:820px){#setList .item,#setHead{--scols:26px 44px minmax(0,2fr) minmax(0,1.3fr) 44px}#setList .item .c-dk,#setList .item .c-len,#setList .item .c-key,#setList .item .c-grp,#setList .item .c-yr,#setList .item .c-pl,#setHead .h-pl,#setHead .h-dk,#setHead .h-len,#setHead .h-key,#setHead .h-grp,#setHead .h-yr{display:none!important}}
 @media (max-width:820px){#libList .item,#libHead{--lcols:22px minmax(0,2fr) minmax(0,1.3fr) 48px 40px 142px}#libList .item .c-key,#libList .item .c-grp,#libList .item .c-yr,#libList .item .c-pl,#libHead .h-key,#libHead .h-grp,#libHead .h-yr,#libHead .h-pl{display:none}}
 .subp{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;display:grid;gap:10px;min-width:0}
 .subp h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.subp h2 span{font-size:12px;color:var(--dim);font-weight:500;letter-spacing:0;text-transform:none}
@@ -4367,13 +4367,14 @@ const SET_COLS = [
   { k: 'bpm', h: 'BPM', v: e => e.bpm || 0, num: 1, cls: 'num h-bpm' },
   { k: 'key', h: 'Key', v: (e, i, x) => String(x.key || '').toLowerCase(), cls: 'h-key' },
   { k: 'grouping', h: 'Grouping', v: (e, i, x) => String(x.grouping || '').toLowerCase(), cls: 'h-grp' },
-  { k: 'year', h: 'Year', v: (e, i, x) => +x.year || 0, num: 1, cls: 'num h-yr' }
+  { k: 'year', h: 'Year', v: (e, i, x) => +x.year || 0, num: 1, cls: 'num h-yr' },
+  { k: 'plays', h: 'Plays', v: (e, i, x) => x.plays || 0, num: 1, cls: 'num h-pl' }
 ];
 let setSort = null, setEmpty = new Set();
 const splitAT = t => { const m = String(t || '').match(/^(.{1,80}?)\s+[\u2014\u2013-]\s+(.+)$/); return m ? { artist: m[1].trim(), title: m[2].trim() } : null; };
 function setInfo(e, byPath, byLab) { const it = (e.path && byPath[e.path]) || (byLab && byLab[String(e.title || '').toLowerCase()]) || null, own = e.artist || (it && (it.artist || it.albumArtist)) || '', sp = !own && splitAT(e.title);
   let ttl = sp ? sp.title : e.title; if (own && ttl) { const q = ttl.toLowerCase(), a = own.toLowerCase(); if (q.startsWith(a)) { const m = ttl.slice(own.length).match(/^\s+[\u2014\u2013-]\s+(.+)$/); if (m) ttl = m[1]; } }
-  return { title: ttl, artist: own || (sp ? sp.artist : '') || e.author || '', dur: e.dur || (it && it.dur) || 0, key: e.key || (it && it.key) || '', grouping: e.grouping || (it && it.grouping) || '', year: e.year || (it && yearOf(it)) || '' }; }
+  return { title: ttl, artist: own || (sp ? sp.artist : '') || e.author || '', dur: e.dur || (it && it.dur) || 0, key: e.key || (it && it.key) || '', grouping: e.grouping || (it && it.grouping) || '', year: e.year || (it && yearOf(it)) || '', plays: it ? playsOf(it) : 0 }; }
 function drawSetHead() {
   const h = $('#setHead'); h.replaceChildren();
   SET_COLS.forEach(c => {
@@ -4405,13 +4406,13 @@ function renderSet() {
       return (q * dir) || (A.r.i - B.r.i);
     }).map(z => z.r);
   }
-  const em = new Set(); [['artist', 'artist'], ['len', 'dur'], ['key', 'key'], ['grouping', 'grouping'], ['year', 'year']].forEach(([k, f]) => { if (!rows.some(r => r.x[f])) em.add(k); }); if (!setLog.some(e => e.bpm)) em.add('bpm');
+  const em = new Set(); [['artist', 'artist'], ['len', 'dur'], ['key', 'key'], ['grouping', 'grouping'], ['year', 'year'], ['plays', 'plays']].forEach(([k, f]) => { if (!rows.some(r => r.x[f])) em.add(k); }); if (!setLog.some(e => e.bpm)) em.add('bpm');
   if ([...em].join() !== [...setEmpty].join()) { setEmpty = em; try { colApply(); } catch (x) {} }
   const cell = (cls, text, title) => { const s = document.createElement('span'); s.className = 'c ' + cls; s.textContent = text; if (title) s.title = title; return s; };
   rows.forEach(({ e, i, x }) => {
     const row = document.createElement('div'); row.className = 'item';
     const n = cell('num c-n', String(i + 1)), t = document.createElement('div'); t.className = 't'; t.textContent = x.title; t.title = e.title || '';
-    row.append(n, cell('c-tm', hhmm(e.t)), cell('c-dk', e.deck || ''), t, cell('c-art', x.artist, x.artist), cell('num c-len', x.dur ? fmt(x.dur) : ''), cell('num c-bpm', e.bpm ? String(Math.round(e.bpm)) : ''), cell('c-key', x.key), cell('c-grp', x.grouping, x.grouping), cell('num c-yr', x.year));
+    row.append(n, cell('c-tm', hhmm(e.t)), cell('c-dk', e.deck || ''), t, cell('c-art', x.artist, x.artist), cell('num c-len', x.dur ? fmt(x.dur) : ''), cell('num c-bpm', e.bpm ? String(Math.round(e.bpm)) : ''), cell('c-key', x.key), cell('c-grp', x.grouping, x.grouping), cell('num c-yr', x.year), cell('num c-pl', x.plays ? String(x.plays) : ''));
     el.append(row);
   });
   $('#setStat').textContent = setLog.length + ' tracks logged.' + (setSort ? ' Sorted by ' + SET_COLS.find(z => z.k === setSort.k).h.toLowerCase() + '.' : '');
@@ -4515,7 +4516,7 @@ let colHidden = new Set(store.get('booth.colhide', []));
 function colApply() {
   let st = document.getElementById('colStyle'); if (!st) { st = document.createElement('style'); st.id = 'colStyle'; document.head.append(st); }
   const tpl = ['22px', 'minmax(0,2.4fr)'].concat(OPT_COLS.filter(c => !colHidden.has(c[0])).map(c => c[2]), ['142px']).join(' ');
-  const stpl = ['30px', '46px', '34px', 'minmax(0,2.4fr)'].concat(OPT_COLS.filter(c => c[0] !== 'plays' && !colHidden.has(c[0]) && !setEmpty.has(c[0])).map(c => c[2])).join(' ');
+  const stpl = ['30px', '46px', '34px', 'minmax(0,2.4fr)'].concat(OPT_COLS.filter(c => !colHidden.has(c[0]) && !setEmpty.has(c[0])).map(c => c[0] === 'artist' ? 'minmax(0,.9fr)' : c[2])).join(' ');
   let css = '@media (min-width:821px){#libList .item,#libHead{--lcols:' + tpl + '}#setList .item,#setHead{--scols:' + stpl + '}}';
   OPT_COLS.forEach(c => { if (colHidden.has(c[0])) css += '#libList .item .c-' + c[3] + ',#libHead .h-' + c[3] + ',#setList .item .c-' + c[3] + ',#setHead .h-' + c[3] + '{display:none!important}'; });
   setEmpty.forEach(k => { const c = OPT_COLS.find(z => z[0] === k); if (c) css += '#setList .item .c-' + c[3] + ',#setHead .h-' + c[3] + '{display:none!important}'; });
@@ -4859,7 +4860,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v100';
+const BOOTH_BUILD = 'v101';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
