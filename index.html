@@ -523,6 +523,7 @@ body.giglock #tagBtn{opacity:.5}
           <option value="cut">Sharp cut</option>
         </select>
       </label>
+      <label class="chk" title="While Auto DJ is off, the crossfader stays in the middle so both decks play at full volume. Turn this off to mix by hand with the crossfader."><input type="checkbox" id="xfLock"> Keep the crossfader in the middle unless Auto DJ is on</label>
       <label>Auto fade length
         <select id="fadeSecs">
           <option value="2">2 seconds</option>
@@ -1423,11 +1424,14 @@ function applyVol() {
 $('#volA').addEventListener('input', e => { decks.A.chan = e.target.value / 100; applyVol(); });
 $('#volB').addEventListener('input', e => { decks.B.chan = e.target.value / 100; applyVol(); });
 $('#volM').addEventListener('input', e => { mix.master = e.target.value / 100; applyVol(); });
-$('#xf').addEventListener('input', e => { mix.xf = e.target.value / 1000; fadeLabel(); applyVol(); });
+$('#xf').addEventListener('input', e => setXf(e.target.value / 1000));
 $('#curve').addEventListener('change', e => { mix.curve = e.target.value; applyVol(); });
 $('#fadeSecs').addEventListener('change', e => { mix.fadeSecs = +e.target.value; store.set('booth.fadesecs', mix.fadeSecs); });
 { const fs = store.get('booth.fadesecs', 8), sel = $('#fadeSecs'); if ([...sel.options].some(o => +o.value === fs)) { sel.value = String(fs); mix.fadeSecs = fs; } }
-function setXf(x) { mix.xf = Math.min(1, Math.max(0, x)); $('#xf').value = Math.round(mix.xf * 1000); fadeLabel(); applyVol(); }
+let xfLock = store.get('booth.xflock', true);
+const xfLocked = () => xfLock && !auto.on && !auto.fading;
+function xfUI() { const l = xfLocked(); $('#xf').disabled = l; $('#autoFade').disabled = l; $('#xf').title = l ? 'Locked in the middle while Auto DJ is off. Change this in the Mixer options.' : ''; $('#autoFade').title = l ? 'The crossfader is locked in the middle while Auto DJ is off.' : ''; }
+function setXf(x) { if (xfLocked()) x = 0.5; mix.xf = Math.min(1, Math.max(0, x)); $('#xf').value = Math.round(mix.xf * 1000); fadeLabel(); applyVol(); xfUI(); }
 function fadeLabel() { $('#autoFade').textContent = mix.xf < 0.5 ? 'Fade to B' : 'Fade to A'; }
 /* Keep the mix running when the window is hidden or covered. Browsers slow normal timers to about one tick a second in
    a hidden tab, so a small worker keeps time and runs the critical ticks (deck clock, Auto DJ, crossfades). */
@@ -1452,7 +1456,7 @@ function fade(to, secs, done) {
   };
   fadeTimer = setInterval(fadeStep, 50);
 }
-function autoFade() { fade(mix.xf < 0.5 ? 1 : 0, mix.fadeSecs); }
+function autoFade() { if (xfLocked()) return toast('The crossfader is locked in the middle while Auto DJ is off. You can turn that off in the Mixer.'); fade(mix.xf < 0.5 ? 1 : 0, mix.fadeSecs); }
 $('#autoFade').addEventListener('click', autoFade);
 
 /* ---------- crate ---------- */
@@ -1686,21 +1690,21 @@ function clearAuto() {
   auto.queue = []; auto.pos = -1; auto.nextIdx = -1; auto.played = new Set();
   clearInterval(fadeTimer);
   for (const id of ['A', 'B']) { const d = decks[id]; try { if (d && d.ready) d.player.pauseVideo(); } catch (e) {} }
-  setXf(0);
+  setXf(0.5);
   updateAutoUI(); renderQueue();
   setStatus('Auto DJ cleared. Decks stopped and the crossfader reset.');
   toast(n ? 'Auto DJ cleared (' + n + ' tracks). Decks stopped.' : 'Auto DJ cleared. Decks stopped.');
 }
 function stopAuto(msg) {
   if (!auto.on) return;
-  auto.paused = false; auto.on = false; applyVol(); updateAutoUI(); renderQueue();
+  auto.paused = false; auto.on = false; if (!auto.fading) setXf(0.5); applyVol(); updateAutoUI(); renderQueue();
   setStatus('Auto DJ stopped. Decks keep playing.');
   if (msg) toast(msg);
 }
 function updateAutoUI() {
   const b = $('#adjToggle');
   b.textContent = auto.on ? 'Stop auto DJ' : 'Start auto DJ';
-  b.classList.toggle('on', auto.on);
+  b.classList.toggle('on', auto.on); xfUI();
   const p = $('#adjPause'); p.disabled = !auto.on; p.textContent = auto.paused ? 'Resume auto DJ' : 'Pause auto DJ'; p.classList.toggle('on', auto.paused);
 }
 function autoPause(on) {
@@ -1724,7 +1728,7 @@ function startTransition(secs) {
   fade(to.id === 'B' ? 1 : 0, secs || mix.fadeSecs, () => {
     try { from.player.pauseVideo(); } catch (e) {}
     auto.active = to.id; auto.pos = auto.nextIdx; auto.played.add(auto.pos); auto.fading = false; auto.preloaded = false;
-    if (auto.on) preload();
+    if (auto.on) preload(); else setXf(0.5); /* Auto DJ was stopped during the mix: leave the crossfader in the middle */
     renderQueue();
   });
 }
@@ -1930,6 +1934,10 @@ for (const k of ['A', 'B']) {
   addAct('repeat' + k, 'Repeat track', 't', () => setRepeat(decks[k], !decks[k].repeat), k);
   addAct('pfl' + k, 'Headphone cue', 't', () => AE.setPfl(decks[k], !decks[k].pfl), k);
 }
+
+$('#xfLock').checked = xfLock;
+$('#xfLock').addEventListener('change', e => { xfLock = e.target.checked; store.set('booth.xflock', xfLock); if (xfLocked()) clearInterval(fadeTimer); setXf(mix.xf); toast(xfLock ? 'The crossfader stays in the middle unless Auto DJ is on.' : 'The crossfader is free to move.'); });
+setXf(mix.xf);
 addAct('xf', 'Crossfader', 'r', v => setXf(v), 'Mixer');
 addAct('master', 'Master volume', 'r', v => setSlider($('#volM'), Math.round(v * 100)), 'Mixer');
 addAct('fade', 'Auto fade', 't', () => autoFade(), 'Mixer');
@@ -4730,7 +4738,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v94';
+const BOOTH_BUILD = 'v96';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
