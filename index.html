@@ -4586,14 +4586,15 @@ let histDay = '';
   const h = history.filter(keep); if (h.length !== history.length) { history = h; store.set('booth.history', history); }
   const s2 = new Set(), l = setLog.filter(e => { const k = songId(e); if (s2.has(k)) return false; s2.add(k); return true; });
   if (l.length !== setLog.length) { setLog = l; store.set('booth.setlog', setLog); }
-  if (setLog.length) {
-    const night = dayKey(setLog[setLog.length - 1].t), old = setLog.filter(e => dayKey(e.t) !== night);
-    if (old.length) {
-      const have = new Set(history.map(e => songId(e) + '|' + dayKey(e.t))); let add = 0;
-      old.forEach(e => { const k = songId(e) + '|' + dayKey(e.t); if (!have.has(k)) { have.add(k); history.push(e); add++; } });
-      if (add) { history.sort((a, b) => a.t - b.t); store.set('booth.history', history); }
-      setLog = setLog.filter(e => dayKey(e.t) === night); store.set('booth.setlog', setLog);
-    }
+  /* The Set List is one night. Older nights live in History. Rebuild the latest night from History too, because an
+     older version skipped songs that were already in the list from an earlier night. */
+  let lastT = 0; setLog.concat(history).forEach(e => { if (e && e.t > lastT) lastT = e.t; });
+  if (lastT) {
+    const night = dayKey(lastT), have = new Set(history.map(e => songId(e) + '|' + dayKey(e.t))); let add = 0;
+    setLog.forEach(e => { const k = songId(e) + '|' + dayKey(e.t); if (!have.has(k)) { have.add(k); history.push(e); add++; } });
+    if (add) { history.sort((x, y) => x.t - y.t); store.set('booth.history', history); }
+    const seenS = new Set(), mine = history.filter(e => dayKey(e.t) === night).sort((x, y) => x.t - y.t).filter(e => { const q = songId(e); if (seenS.has(q)) return false; seenS.add(q); return true; }).slice(-500);
+    if (mine.length !== setLog.length || mine.some((e, i) => e !== setLog[i] && songId(e) !== songId(setLog[i]))) { setLog = mine; store.set('booth.setlog', setLog); }
   }
 })();
 function dayKey(t) { const d = new Date(t - 5 * 3600 * 1000); /* a night runs until 5 am */ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -4874,7 +4875,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v104';
+const BOOTH_BUILD = 'v105';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
