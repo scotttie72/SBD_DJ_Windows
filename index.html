@@ -393,6 +393,9 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
 .nb.b{--c:var(--deck-b)}
 .nbd{width:22px;height:22px;border-radius:4px;background:var(--c);color:#0d0f13;display:grid;place-items:center;font-size:13px}
 .nbt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}
+.nbg{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:10px;border:1px solid var(--c);color:var(--c)}
+.nb.hasg{grid-template-columns:auto minmax(0,1fr) auto auto auto}
+@media (max-width:820px){.nbg{max-width:84px}}
 .nbb{min-width:44px;height:30px;padding:0 10px;border-radius:5px;border:1px solid var(--c);background:#0d0f13;color:var(--c);font-weight:700;line-height:1;cursor:pointer}.nbb:hover{background:var(--c);color:#0d0f13}.nbb:disabled{opacity:.35;cursor:default}.nb.idle .nbb{opacity:.7}
 .nbm{font-family:var(--font-num);font-size:18px;color:var(--c);font-variant-numeric:tabular-nums;white-space:nowrap}
 .nbp{grid-column:1/-1;height:3px;background:#22262e;border-radius:2px;overflow:hidden;display:block}
@@ -512,8 +515,8 @@ body.giglock #tagBtn{opacity:.5}
     <button id="reqToggle" aria-pressed="true" title="Show or hide the side panel: requests, side list and Auto DJ">Side panel</button>
   </div>
   <div class="nowbar" id="nowBar" aria-label="Now playing">
-    <div class="nb a" data-nb="A"><b class="nbd">A</b><span class="nbt">No track loaded</span><span class="nbm"></span><button type="button" class="nbb" data-nbp="A" aria-label="Play deck A" title="Play or pause deck A" disabled>▶</button><i class="nbp"><u></u></i></div>
-    <div class="nb b" data-nb="B"><b class="nbd">B</b><span class="nbt">No track loaded</span><span class="nbm"></span><button type="button" class="nbb" data-nbp="B" aria-label="Play deck B" title="Play or pause deck B" disabled>▶</button><i class="nbp"><u></u></i></div>
+    <div class="nb a" data-nb="A"><b class="nbd">A</b><span class="nbt">No track loaded</span><span class="nbg" hidden></span><span class="nbm"></span><button type="button" class="nbb" data-nbp="A" aria-label="Play deck A" title="Play or pause deck A" disabled>▶</button><i class="nbp"><u></u></i></div>
+    <div class="nb b" data-nb="B"><b class="nbd">B</b><span class="nbt">No track loaded</span><span class="nbg" hidden></span><span class="nbm"></span><button type="button" class="nbb" data-nbp="B" aria-label="Play deck B" title="Play or pause deck B" disabled>▶</button><i class="nbp"><u></u></i></div>
   </div>
   <div class="banner" id="fileBanner" hidden>
     You opened this as a local file. YouTube refuses to play embeds from <code>file://</code>. In this folder run <code>python3 -m http.server 8000</code>, then open <code>http://localhost:8000/booth.html</code>.
@@ -1532,7 +1535,8 @@ setInterval(() => {
     const left = loaded ? Math.max(0, dur - t) : 0, playing = st === 1;
     const txt = loaded ? (playing ? '' : 'paused ') + '−' + fmt(left) : '';
     const tt = el.querySelector('.nbt'), mm = el.querySelector('.nbm');
-    if (tt.textContent !== title) tt.textContent = title;
+    if (tt.textContent !== title) { tt.textContent = title; tt.title = loaded ? title : ''; }
+    { const gg = el.querySelector('.nbg'); let g = ''; try { const cur = loaded && d.local && d.lp.current && d.lp.current(); g = cur && cur.grouping ? String(cur.grouping).trim() : ''; } catch (e) {} if (gg.textContent !== g) { gg.textContent = g; gg.title = g ? 'Grouping: ' + g : ''; } gg.hidden = !g; el.classList.toggle('hasg', !!g); }
     if (mm.textContent !== txt) mm.textContent = txt;
     el.querySelector('.nbp u').style.width = loaded ? Math.min(100, t / dur * 100).toFixed(1) + '%' : '0';
     { const bb = el.querySelector('.nbb'), lbl = playing ? '❚❚' : '▶'; if (bb.textContent !== lbl) { bb.textContent = lbl; bb.setAttribute('aria-label', (playing ? 'Pause deck ' : 'Play deck ') + id); } bb.disabled = !loaded; }
@@ -1705,12 +1709,12 @@ function clearAuto() {
   const n = auto.queue.length, was = auto.on;
   auto.paused = false; auto.on = false; applyVol(); clearTimeout(auto.timer); auto.timer = 0; auto.fading = false; auto.preloaded = false;
   auto.queue = []; auto.pos = -1; auto.nextIdx = -1; auto.played = new Set();
-  clearInterval(fadeTimer);
-  for (const id of ['A', 'B']) { const d = decks[id]; try { if (d && d.ready) d.player.pauseVideo(); } catch (e) {} }
-  setXf(0.5);
+  /* Only stop the decks if Auto DJ was actually running. A song you are playing by hand keeps playing. */
+  if (was) { clearInterval(fadeTimer); for (const id of ['A', 'B']) { const d = decks[id]; try { if (d && d.ready) d.player.pauseVideo(); } catch (e) {} } setXf(0.5); }
   updateAutoUI(); renderQueue();
-  setStatus('Auto DJ cleared. Decks stopped and the crossfader reset.');
-  toast(n ? 'Auto DJ cleared (' + n + ' tracks). Decks stopped.' : 'Auto DJ cleared. Decks stopped.');
+  const tail = was ? 'Decks stopped and the crossfader reset.' : 'Decks keep playing.';
+  setStatus('Auto DJ cleared. ' + tail);
+  toast(n ? 'Auto DJ cleared (' + n + ' tracks). ' + tail : 'Auto DJ cleared. ' + tail);
 }
 function stopAuto(msg) {
   if (!auto.on) return;
@@ -4860,7 +4864,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v101';
+const BOOTH_BUILD = 'v103';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
