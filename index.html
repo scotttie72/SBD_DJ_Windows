@@ -4355,6 +4355,7 @@ function logSet(d) {
   const e = { t: Date.now(), deck: d.id, title: d.titleShown, bpm: d.bpm || 0, key: it && it.key || '', path: it ? it.path : '', vid: !d.local && d.vid ? d.vid : '' };
   if (!it) { try { const dr = Math.round(d.player.getDuration() || 0); if (dr > 0) e.dur = dr; const au = (d.player.getVideoData() || {}).author; if (au) e.author = String(au).replace(/\s*-\s*Topic$/i, '').replace(/VEVO$/i, '').trim(); } catch (x) {} }
   if (it) { if (it.artist) e.artist = it.artist; if (it.dur) e.dur = Math.round(it.dur); if (it.grouping) e.grouping = it.grouping; const y = yearOf(it); if (y) e.year = y; }
+  if (setLog.length && dayKey(setLog[setLog.length - 1].t) !== dayKey(e.t)) { setLog = []; store.set('booth.setlog', setLog); }
   if (!setLog.some(x => songId(x) === songId(e))) { setLog.push(e); if (setLog.length > 500) setLog.shift(); store.set('booth.setlog', setLog); renderSet(); }
   if (!history.some(x => songId(x) === songId(e) && dayKey(x.t) === dayKey(e.t))) histAdd(e);
   if (it) { const r = document.querySelector('#libList .item[data-id="' + it.id + '"]'); if (r) r.classList.add('played'); renderSide(); }
@@ -4585,6 +4586,15 @@ let histDay = '';
   const h = history.filter(keep); if (h.length !== history.length) { history = h; store.set('booth.history', history); }
   const s2 = new Set(), l = setLog.filter(e => { const k = songId(e); if (s2.has(k)) return false; s2.add(k); return true; });
   if (l.length !== setLog.length) { setLog = l; store.set('booth.setlog', setLog); }
+  if (setLog.length) {
+    const night = dayKey(setLog[setLog.length - 1].t), old = setLog.filter(e => dayKey(e.t) !== night);
+    if (old.length) {
+      const have = new Set(history.map(e => songId(e) + '|' + dayKey(e.t))); let add = 0;
+      old.forEach(e => { const k = songId(e) + '|' + dayKey(e.t); if (!have.has(k)) { have.add(k); history.push(e); add++; } });
+      if (add) { history.sort((a, b) => a.t - b.t); store.set('booth.history', history); }
+      setLog = setLog.filter(e => dayKey(e.t) === night); store.set('booth.setlog', setLog);
+    }
+  }
 })();
 function dayKey(t) { const d = new Date(t - 5 * 3600 * 1000); /* a night runs until 5 am */ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 let playedDay = '', playedSet = null;
@@ -4674,7 +4684,7 @@ function mergeKey(k, a, b) {
     const seen = new Set(), out = [];
     [].concat(a, b).forEach(e => { if (!e || !e.t) return; const id = e.t + '|' + songId(e); if (!seen.has(id)) { seen.add(id); out.push(e); } });
     out.sort((x, y) => x.t - y.t);
-    if (k === 'booth.setlog') { const s2 = new Set(); return out.filter(e => { const q = songId(e); if (s2.has(q)) return false; s2.add(q); return true; }).slice(-500); }
+    if (k === 'booth.setlog') { const s2 = new Set(), night = out.length ? dayKey(out[out.length - 1].t) : ''; return out.filter(e => dayKey(e.t) === night).filter(e => { const q = songId(e); if (s2.has(q)) return false; s2.add(q); return true; }).slice(-500); }
     const d = new Set(); return out.filter(e => { const q = songId(e) + '|' + dayKey(e.t); if (d.has(q)) return false; d.add(q); return true; }).slice(-HIST_MAX);
   }
   if (k === 'booth.crates') { const o = {}; new Set([...Object.keys(a), ...Object.keys(b)]).forEach(n => { o[n] = [...new Set([].concat(a[n] || [], b[n] || []))]; }); return o; }
@@ -4864,7 +4874,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v103';
+const BOOTH_BUILD = 'v104';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
