@@ -409,6 +409,7 @@ details.more>.row,details.more>.status{padding:0 10px 10px}
 
 /* drag and drop */
 #libList .item[draggable=true],#slItems .rq[draggable=true],#adjQueue .item[draggable=true]{cursor:grab}
+#slItems .rq.dropb,.cvrow.dropb{box-shadow:0 -2px 0 0 var(--ui)}#slItems .rq.dropa,.cvrow.dropa{box-shadow:0 2px 0 0 var(--ui)}#slItems.dropt,#cvList.dropt{outline:2px dashed var(--ui);outline-offset:-2px}.cvrow[draggable=true]{cursor:grab}
 #adjQueue .item.dropb{box-shadow:0 -2px 0 0 var(--ui)}
 #adjQueue .item.dropa{box-shadow:0 2px 0 0 var(--ui)}
 #adjQueue.dropt{outline:2px dashed var(--ui);outline-offset:-2px}
@@ -1901,17 +1902,42 @@ document.addEventListener('dragstart', e => {
     dragStartIds(e, { ids }, ids.length > 1 ? ids.length + ' tracks' : labelOf(libById[id])); document.body.classList.add('dragging'); return;
   }
   const sr = e.target.closest && e.target.closest('#slItems .rq.sl[data-k]');
-  if (sr) { const it = lib.find(x => !x.ghost && trackKey(x) === sr.dataset.k); if (!it) { e.preventDefault(); return; } dragStartIds(e, { ids: [it.id] }, labelOf(it)); document.body.classList.add('dragging'); return; }
+  if (sr) { const it = lib.find(x => !x.ghost && trackKey(x) === sr.dataset.k); if (!it) { dragStartIds(e, { slk: sr.dataset.k }, 'side list song'); document.body.classList.add('dragging'); return; } dragStartIds(e, { ids: [it.id], slk: sr.dataset.k }, labelOf(it)); document.body.classList.add('dragging'); return; }
+  const cr = e.target.closest && e.target.closest('#cvList .cvrow[data-ci]');
+  if (cr) { dragStartIds(e, { cfrom: +cr.dataset.ci }, 'crate song'); document.body.classList.add('dragging'); return; }
   const qr = e.target.closest && e.target.closest('#adjQueue .item[data-qi]');
   if (qr) { dragStartIds(e, { from: +qr.dataset.qi }, 'queue item'); document.body.classList.add('dragging'); }
 });
-document.addEventListener('dragend', () => { document.body.classList.remove('dragging'); qClearMark(); });
+document.addEventListener('dragend', () => { document.body.classList.remove('dragging'); qClearMark(); dzClear(); });
 function qClearMark() { document.querySelectorAll('#adjQueue .dropb,#adjQueue .dropa').forEach(r => r.classList.remove('dropb', 'dropa')); $('#adjQueue').classList.remove('dropt'); }
 function qDropIndex(e) {
   const rows = [...document.querySelectorAll('#adjQueue .item[data-qi]')];
   for (const r of rows) { const b = r.getBoundingClientRect(); if (e.clientY < b.top + b.height / 2) return { i: +r.dataset.qi, row: r, after: false }; }
   return { i: rows.length, row: rows[rows.length - 1], after: true };
 }
+function dzClear() { document.querySelectorAll('.dropb,.dropa').forEach(r => r.classList.remove('dropb', 'dropa')); document.querySelectorAll('.dropt').forEach(r => r.classList.remove('dropt')); }
+function dzIndex(e, box, sel, attr) {
+  const rows = [...box.querySelectorAll(sel)];
+  for (const r of rows) { const b = r.getBoundingClientRect(); if (e.clientY < b.top + b.height / 2) return { i: +r.dataset[attr], row: r, after: false }; }
+  return { i: rows.length ? +rows[rows.length - 1].dataset[attr] + 1 : 0, row: rows[rows.length - 1], after: true };
+}
+function dzWire(box, sel, attr, onDrop) {
+  box.addEventListener('dragover', e => {
+    if (!Array.from(e.dataTransfer.types || []).includes(DND)) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move'; dzClear();
+    const d = dzIndex(e, box, sel, attr); if (d.row) d.row.classList.add(d.after ? 'dropa' : 'dropb'); else box.classList.add('dropt');
+  });
+  box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) dzClear(); });
+  box.addEventListener('drop', e => {
+    const p = dragIds(e); if (!p) return; e.preventDefault(); const d = dzIndex(e, box, sel, attr); dzClear(); document.body.classList.remove('dragging'); onDrop(p, d.i);
+  });
+}
+function moveIn(a, from, to) { if (from < 0 || from >= a.length) return; const [x] = a.splice(from, 1); a.splice(from < to ? to - 1 : to, 0, x); }
+dzWire($('#slItems'), '.rq.sl[data-k]', 'sli', (p, to) => {
+  if (p.slk) { const from = sideList.findIndex(x => x.k === p.slk); if (from < 0) return; moveIn(sideList, from, to); slSave(); slDraw(); return; }
+  if (p.ids) { const items = p.ids.map(id => libById[id]).filter(Boolean); if (items.length) slAdd(items, false, to); }
+});
+dzWire($('#cvList'), '.cvrow[data-ci]', 'ci', (p, to) => { if (p.cfrom != null) crateEdit(prevCrate, a => moveIn(a, p.cfrom, to)); });
 const qEl = $('#adjQueue');
 qEl.addEventListener('dragover', e => {
   if (!Array.from(e.dataTransfer.types || []).includes(DND)) return;
@@ -4328,9 +4354,9 @@ const SL_MAX = 5000;
 var sideList = (() => { const l = store.get('booth.sidelist', []); if (!Array.isArray(l)) return []; const seen = new Set(), out = []; for (const e of l) { if (e && e.k && !seen.has(e.k)) { seen.add(e.k); out.push(e); if (out.length >= SL_MAX) break; } } return out; })();
 let slShow = 300;
 const slSave = () => store.set('booth.sidelist', sideList);
-function slAdd(items, quiet) {
-  let n = 0, full = 0; const have = new Set(sideList.map(x => x.k));
-  for (const it of items) { const k = trackKey(it); if (have.has(k)) continue; if (sideList.length >= SL_MAX) { full++; continue; } have.add(k); sideList.push({ k, t: labelOf(it), ti: it.title || it.name, ar: it.artist || '', g: it.grouping || '' }); n++; }
+function slAdd(items, quiet, at) {
+  let n = 0, full = 0; const have = new Set(sideList.map(x => x.k)); let pos = at == null ? -1 : Math.max(0, Math.min(at, sideList.length));
+  for (const it of items) { const k = trackKey(it); if (have.has(k)) continue; if (sideList.length >= SL_MAX) { full++; continue; } have.add(k); const ent = { k, t: labelOf(it), ti: it.title || it.name, ar: it.artist || '', g: it.grouping || '' }; if (pos >= 0) sideList.splice(pos++, 0, ent); else sideList.push(ent); n++; }
   slSave(); renderSide();
   toast((n ? n + ' added to the side list.' : 'Already on the side list.') + (full ? ' The side list holds up to ' + SL_MAX.toLocaleString() + ' songs, so ' + full.toLocaleString() + ' were left out. Use a crate for bigger collections.' : ''));
 }
@@ -4350,7 +4376,7 @@ function slDraw() {
   sideList.forEach((e, i) => {
     if (i >= slShow) return;
     const it = byKey[e.k];
-    const card = document.createElement('div'); card.className = 'rq sl' + (it && isPlayed(it) ? ' played' : ''); card.dataset.k = e.k; card.draggable = true; const main = document.createElement('div'); main.className = 'slmain';
+    const card = document.createElement('div'); card.className = 'rq sl' + (it && isPlayed(it) ? ' played' : ''); card.dataset.k = e.k; card.dataset.sli = i; card.draggable = true; const main = document.createElement('div'); main.className = 'slmain';
     const t = document.createElement('div'); t.className = 'rqt'; t.textContent = it ? (it.title || it.name) : (e.ti || e.t); main.append(t);
     { const ar = it ? it.artist : e.ar, g = it ? it.grouping : e.g; if (it) { e.ti = it.title || it.name; e.ar = it.artist || ''; e.g = it.grouping || ''; }
       const m = document.createElement('div'); m.className = 'slmeta'; if (it && isPlayed(it)) { const pp = document.createElement('span'); pp.className = 'slp'; pp.textContent = 'Played tonight'; m.append(pp); }       const gg = document.createElement('span'); gg.className = 'slg'; gg.textContent = g || 'No grouping'; if (!g) gg.classList.add('none'); gg.title = 'Grouping'; m.append(gg); main.append(m); }
@@ -4713,7 +4739,10 @@ function ovInfo() {
   }
   const nx = [];
   if (auto.on && auto.nextIdx >= 0) { const it = libById[auto.queue[auto.nextIdx]]; if (it) nx.push({ title: it.title || it.name, artist: it.artist || '', grouping: it.grouping ? String(it.grouping).trim() : '' }); else nx.push({ title: titleFor(auto.queue[auto.nextIdx]), artist: '', grouping: '' }); }
-  if (!nx.length) for (const e of sideList.slice(0, 3)) nx.push({ title: e.ti || e.t, artist: e.ar || '', grouping: e.g || '' });
+  if (!nx.length && d) { const o = d === a ? b : a; if (ok(o)) { let c = null; try { c = o.local && o.lp.current && o.lp.current(); } catch (e) {}
+    const full2 = o.r('title').textContent || ''; if (c || full2) nx.push(c ? { title: c.title || c.name || full2, artist: c.artist || '', grouping: c.grouping ? String(c.grouping).trim() : '' } : { title: full2, artist: '', grouping: '' }); } }
+  if (nx.length < 3 && !auto.on) { for (const e of sideList.slice(0, 3 - nx.length)) nx.push({ title: e.ti || e.t, artist: e.ar || '', grouping: e.g || '' }); }
+  else if (!nx.length) for (const e of sideList.slice(0, 3)) nx.push({ title: e.ti || e.t, artist: e.ar || '', grouping: e.g || '' });
   out.next = nx.slice(0, 3);
   return out;
 }
@@ -4908,7 +4937,7 @@ function crPreview(n) {
   const refs = crates[n]; let found = 0, miss = 0;
   $('#cvTitle').textContent = 'Crate: ' + n; $('#cvName').value = n;
   refs.forEach((r, i) => {
-    const it = look(r), row = document.createElement('div'); row.className = 'cvrow' + (it ? '' : ' miss'); if (it) found++; else miss++;
+    const it = look(r), row = document.createElement('div'); row.className = 'cvrow' + (it ? '' : ' miss'); row.dataset.ci = i; row.draggable = true; if (it) found++; else miss++;
     const nm = document.createElement('span'); nm.className = 'cvn'; nm.textContent = it ? (i + 1) + '. ' + (it.title || it.name) + (it.artist ? ' — ' + it.artist : '') : (i + 1) + '. ✕ ' + (r.startsWith('L|') || r.startsWith('N|') ? nice(r.slice(2)) : r) + ' (not in the library)'; nm.title = nm.textContent;
     const mt = document.createElement('span'); mt.className = 'cvm'; mt.textContent = it ? [it.bpm ? Math.round(it.bpm) + ' BPM' : '', it.key, it.grouping].filter(Boolean).join(' · ') : '';
     const mk = (t, lab, fn, off) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'qb'; b.textContent = t; b.title = lab; b.setAttribute('aria-label', lab + ': ' + nm.textContent); if (off) b.disabled = true; b.onclick = fn; return b; };
@@ -4940,7 +4969,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v107';
+const BOOTH_BUILD = 'v109';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
