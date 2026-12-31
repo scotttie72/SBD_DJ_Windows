@@ -507,7 +507,7 @@ body.giglock #tagBtn{opacity:.5}
   <div class="top">
     <h1>Booth</h1>
     <p>Two decks and a crossfader for YouTube and YouTube Music tracks.</p>
-    <span style="margin-left:auto;display:inline-flex;gap:6px;align-items:center"><select id="scrSrc" aria-label="Which deck the video screen shows" title="Which deck the extra video screen shows. Auto follows the crossfader."><option value="auto">Screen: Auto</option><option value="A">Screen: Deck A</option><option value="B">Screen: Deck B</option></select><button id="scrBtn" aria-pressed="false" title="Open the video on a second window or an attached monitor or projector. Local files show a black screen.">Video screen</button></span>
+    <span style="margin-left:auto;display:inline-flex;gap:6px;align-items:center"><select id="scrSrc" aria-label="Which deck the video screen shows" title="Which deck the extra video screen shows. Auto follows the crossfader."><option value="auto">Screen: Auto</option><option value="A">Screen: Deck A</option><option value="B">Screen: Deck B</option></select><select id="scrOv" aria-label="Now Playing and Next Up on the video screen" title="Show the song title and what plays next on the video screen."><option value="off">Now Playing: Off</option><option value="audio">Now Playing: Audio-only songs</option><option value="all">Now Playing: All songs</option></select><select id="scrBg" aria-label="Background for the video screen when a song has no video" title="What the video screen shows behind audio-only songs."><option value="off">Background: Black</option><option value="nye">Background: New Year's Eve countdown</option><option value="fireworks">Background: Fireworks</option><option value="lights">Background: Stage lights</option><option value="night">Background: Starry night</option></select><button id="scrTest" hidden title="Run a 20-second countdown on the video screen so you can see it.">Test countdown</button><button id="scrBtn" aria-pressed="false" title="Open the video on a second window or an attached monitor or projector. Local files show a black screen.">Video screen</button></span>
     <button id="vidToggle" aria-pressed="true" title="Show or hide the video screens. The music keeps playing with the video hidden.">Video</button>
     <button id="gigLock" aria-pressed="false" title="Gig lock: stops you loading over or ejecting a playing deck, and blocks deleting or editing things, until you turn it off.">Gig lock</button>
     <button id="panicBtn" class="panic" title="Fade everything out and stop all decks, the sampler and Auto DJ in a third of a second.">Panic stop</button>
@@ -664,7 +664,7 @@ body.giglock #tagBtn{opacity:.5}
       <div class="status mono" id="tagNote" aria-live="polite">Only the boxes you change are saved. Empty a box to remove that tag.</div>
     </div>
     <div class="dup" id="dupPanel" hidden>
-      <div class="row"><strong id="dupTitle">Duplicates</strong><span style="flex:1"></span><button id="dupHide">Hide the ticked copies</button><button id="dupRestore">Show hidden again</button><button id="dupClose" aria-label="Close duplicates">×</button></div>
+      <div class="row"><strong id="dupTitle">Duplicates</strong><span style="flex:1"></span><button id="dupHide">Hide the ticked copies</button><button id="dupDel" title="Permanently delete the ticked files from your computer. They do not go to the Recycle Bin." style="border-color:#c0392b;color:#ff8a7a">Delete the ticked files</button><button id="dupRestore">Show hidden again</button><button id="dupClose" aria-label="Close duplicates">×</button></div>
       <div class="status mono" id="dupNote">Booth never deletes files. Hiding a copy only removes it from this library list.</div>
       <div class="dlist" id="dupList"></div>
     </div>
@@ -4252,7 +4252,7 @@ if (!window.showDirectoryPicker) { $('#tagWrite').checked = false; $('#tagWrite'
     const box = $('#dupList'); box.replaceChildren();
     const n = dups.reduce((p, g) => p + g.length - 1, 0);
     $('#dupTitle').textContent = dups.length ? dups.length + ' songs stored more than once (' + n + ' extra copies)' : 'No duplicates found';
-    $('#dupHide').disabled = !dups.length; $('#dupRestore').textContent = 'Show hidden again' + (hiddenKeys.size ? ' (' + hiddenKeys.size + ')' : ''); $('#dupRestore').disabled = !hiddenKeys.size;
+    $('#dupHide').disabled = !dups.length; $('#dupDel').disabled = !dups.length; dupDelDisarm(); $('#dupRestore').textContent = 'Show hidden again' + (hiddenKeys.size ? ' (' + hiddenKeys.size + ')' : ''); $('#dupRestore').disabled = !hiddenKeys.size;
     dups.slice(0, 300).forEach(g => {
       const d = document.createElement('div'); d.className = 'dg';
       const h = document.createElement('h4'); h.textContent = titleOf(g[0]) + (g[0].artist ? ' by ' + g[0].artist : ''); d.append(h);
@@ -4270,7 +4270,7 @@ if (!window.showDirectoryPicker) { $('#tagWrite').checked = false; $('#tagWrite'
   $('#dupFind').addEventListener('click', () => {
     const missing = lib.filter(x => !x.ghost && x.dur === undefined).length;
     findDups(); drawDups(); $('#dupPanel').hidden = false;
-    $('#dupNote').textContent = 'Booth never deletes files. Hiding a copy only removes it from this library list. Matches use title, artist and length' + (missing ? ' (' + missing + ' tracks still have no length yet, so they match on title and artist only)' : '') + '. The best copy (lossless, then largest) is kept by default.';
+    $('#dupNote').textContent = 'Hiding a copy only removes it from this library list. "Delete the ticked files" removes them from your computer for good (no Recycle Bin). Matches use title, artist and length' + (missing ? ' (' + missing + ' tracks still have no length yet, so they match on title and artist only)' : '') + '. The best copy (lossless, then largest) is kept by default.';
     $('#dupPanel').scrollIntoView({ block: 'nearest' });
   });
   $('#dupClose').addEventListener('click', () => { $('#dupPanel').hidden = true; });
@@ -4279,6 +4279,46 @@ if (!window.showDirectoryPicker) { $('#tagWrite').checked = false; $('#tagWrite'
     if (!ticked.length) return toast('Nothing ticked.');
     ticked.forEach(k => hiddenKeys.add(k)); store.set('booth.hidden', [...hiddenKeys]);
     toast(ticked.length + ' copies hidden.'); findDups(); drawDups(); renderLib();
+  });
+  let delArm = 0;
+  function dupDelDisarm() { if (delArm) { clearTimeout(delArm); delArm = 0; } const b = $('#dupDel'); if (b) b.textContent = 'Delete the ticked files'; }
+  $('#dupDel').addEventListener('click', async () => {
+    const byKey = new Map(); dups.forEach(g => g.forEach(it => byKey.set(trackKey(it), it)));
+    const ticked = [...$('#dupList').querySelectorAll('input:checked')].map(c => byKey.get(c.dataset.k)).filter(Boolean);
+    if (!ticked.length) return toast('Nothing ticked.');
+    // never delete every copy of a song
+    const keepOne = dups.every(g => g.some(it => !ticked.includes(it)));
+    if (!keepOne) return toast('Every copy of at least one song is ticked. Untick one copy of each song so one is kept.');
+    if (!delArm) { $('#dupDel').textContent = 'Permanently delete ' + ticked.length + ' files? Click again'; delArm = setTimeout(dupDelDisarm, 6000); return; }
+    dupDelDisarm();
+    const inUse = it => [decks.A, decks.B].some(d => d.lp && d.lp.current() === it) || PV.item === it;
+    const roots = [...new Set(ticked.map(x => x.root).filter(Boolean))], granted = new Set();
+    for (const r of roots) { try { if ((await r.requestPermission({ mode: 'readwrite' })) === 'granted') granted.add(r); } catch (e) {} }
+    let ok = 0, busy = 0, nohandle = 0, denied = 0, failed = 0; const gone = new Set(), why = [];
+    for (const it of ticked) {
+      if (inUse(it)) { busy++; continue; }
+      if (!it.fh || !it.root) { nohandle++; continue; }
+      if (!granted.has(it.root)) { denied++; continue; }
+      try {
+        const parts = await it.root.resolve(it.fh);
+        if (!parts || !parts.length) throw new Error('file not found inside the folder');
+        let dir = it.root; for (const n of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(n);
+        await dir.removeEntry(parts[parts.length - 1]);
+        gone.add(it); ok++;
+      } catch (e) { failed++; if (why.length < 2) why.push(e && e.message || 'unknown error'); }
+    }
+    if (gone.size) {
+      gone.forEach(x => { delete libById[x.id]; libSel.delete(x.id); });
+      for (let i = lib.length - 1; i >= 0; i--) if (gone.has(lib[i])) lib.splice(i, 1);
+      saveIndex();
+    }
+    findDups(); drawDups(); renderLib();
+    const bits = [];
+    if (busy) bits.push(busy + ' playing right now');
+    if (nohandle) bits.push(nohandle + ' were not opened with "Open folder and remember" (use Hide for those)');
+    if (denied) bits.push(denied + ' without permission to change the folder');
+    if (failed) bits.push(failed + ' failed' + (why.length ? ' (' + why.join('; ') + ')' : ''));
+    toast(ok + ' files deleted from your computer.' + (bits.length ? ' Not deleted: ' + bits.join(', ') + '.' : ''));
   });
   $('#dupRestore').addEventListener('click', () => { hiddenKeys.clear(); store.set('booth.hidden', []); findDups(); drawDups(); renderLib(); toast('All hidden tracks are back.'); });
 }
@@ -4657,6 +4697,25 @@ function scrSend() {
   try { const d = scrPick(); if (d && d.local) m = { type: 'state', file: d.lp.url(), t: d.player.getCurrentTime() || 0, playing: d.player.getPlayerState() === 1, rate: d.player.getPlaybackRate() };
     else if (d) m = { type: 'state', vid: d.vid, t: d.player.getCurrentTime() || 0, playing: d.player.getPlayerState() === 1, rate: d.player.getPlaybackRate ? d.player.getPlaybackRate() : 1 }; } catch (e) {}
   scrCh.postMessage(m);
+  try { scrCh.postMessage(ovInfo()); } catch (e) {}
+}
+function ovInfo() {
+  const mode = $('#scrOv').value, out = { type: 'ov', mode, np: null, next: [] };
+  if (mode === 'off') return out;
+  const ok = d => d && d.ready && (() => { try { return d.player.getDuration() > 0; } catch (e) { return false; } })(), pl = d => ok(d) && d.player.getPlayerState() === 1;
+  const a = decks.A, b = decks.B; let d = null;
+  if (pl(a) && pl(b)) d = mix.xf < 0.5 ? a : b; else if (pl(a)) d = a; else if (pl(b)) d = b; else if (ok(a) && ok(b)) d = mix.xf < 0.5 ? a : b; else d = ok(a) ? a : ok(b) ? b : null;
+  if (d) {
+    let cur = null; try { cur = d.local && d.lp.current && d.lp.current(); } catch (e) {}
+    const full = d.r('title').textContent || '';
+    out.np = cur ? { title: cur.title || cur.name || full, artist: cur.artist || '', grouping: cur.grouping ? String(cur.grouping).trim() : '', bpm: cur.bpm || d.bpm || 0 } : { title: full, artist: '', grouping: '', bpm: d.bpm || 0 };
+    try { out.np.t = d.player.getCurrentTime() || 0; out.np.dur = d.player.getDuration() || 0; } catch (e) { out.np.t = 0; out.np.dur = 0; }
+  }
+  const nx = [];
+  if (auto.on && auto.nextIdx >= 0) { const it = libById[auto.queue[auto.nextIdx]]; if (it) nx.push({ title: it.title || it.name, artist: it.artist || '', grouping: it.grouping ? String(it.grouping).trim() : '' }); else nx.push({ title: titleFor(auto.queue[auto.nextIdx]), artist: '', grouping: '' }); }
+  if (!nx.length) for (const e of sideList.slice(0, 3)) nx.push({ title: e.ti || e.t, artist: e.ar || '', grouping: e.g || '' });
+  out.next = nx.slice(0, 3);
+  return out;
 }
 async function scrToggle() {
   if (scrOpen()) { try { scrCh && scrCh.postMessage({ type: 'close' }); scrWin.close(); } catch (e) {} scrWin = null; $('#scrBtn').setAttribute('aria-pressed', 'false'); return; }
@@ -4667,11 +4726,17 @@ async function scrToggle() {
   scrWin = window.open('screen.html', 'boothscreen', f);
   if (!scrWin) return toast('The video screen was blocked. Allow pop-ups for this page, then try again.');
   $('#scrBtn').setAttribute('aria-pressed', 'true'); toast('Video screen open. Drag it to your monitor, then double-click it for full screen.');
-  setTimeout(scrSend, 800);
+  setTimeout(scrSend, 800); setTimeout(() => scrBgSend(), 900);
 }
 $('#scrBtn').addEventListener('click', scrToggle);
 $('#scrSrc').value = store.get('booth.scrsrc', 'auto'); $('#scrSrc').addEventListener('change', e => { store.set('booth.scrsrc', e.target.value); scrSend(); });
-if (scrCh) scrCh.onmessage = e => { if (e.data && e.data.type === 'hello') scrSend(); };
+function scrBgSend(test) { try { scrCh && scrCh.postMessage({ type: 'bg', theme: $('#scrBg').value, test: !!test }); } catch (e) {} }
+function scrBgUI() { $('#scrTest').hidden = $('#scrBg').value !== 'nye'; }
+$('#scrOv').value = store.get('booth.scrov', 'off'); if (!$('#scrOv').value) $('#scrOv').value = 'off'; $('#scrOv').addEventListener('change', e => { store.set('booth.scrov', e.target.value); scrSend(); });
+$('#scrBg').value = store.get('booth.scrbg', 'off'); if (!$('#scrBg').value) $('#scrBg').value = 'off'; scrBgUI();
+$('#scrBg').addEventListener('change', e => { store.set('booth.scrbg', e.target.value); scrBgUI(); scrBgSend(); });
+$('#scrTest').addEventListener('click', () => { if (!scrOpen()) return toast('Open the Video screen first, then press Test countdown.'); scrBgSend(true); toast('20-second test countdown started on the video screen (shows when no song video is playing).'); });
+if (scrCh) scrCh.onmessage = e => { if (e.data && e.data.type === 'hello') { scrSend(); scrBgSend(); } };
 every(scrSend, 500);
 window.addEventListener('pagehide', () => { try { if (scrOpen()) scrWin.close(); } catch (e) {} });
 
@@ -4875,7 +4940,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v105';
+const BOOTH_BUILD = 'v107';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;
