@@ -4378,7 +4378,7 @@ function slDraw() {
     const it = byKey[e.k];
     const card = document.createElement('div'); card.className = 'rq sl' + (it && isPlayed(it) ? ' played' : ''); card.dataset.k = e.k; card.dataset.sli = i; card.draggable = true; const main = document.createElement('div'); main.className = 'slmain';
     const t = document.createElement('div'); t.className = 'rqt'; t.textContent = it ? (it.title || it.name) : (e.ti || e.t); main.append(t);
-    { const ar = it ? it.artist : e.ar, g = it ? it.grouping : e.g; if (it) { e.ti = it.title || it.name; e.ar = it.artist || ''; e.g = it.grouping || ''; }
+    { const ar = it ? it.artist : e.ar, g = it ? it.grouping : e.g; if (it) { e.ti = it.title || it.name; e.len = it.dur || 0; e.ar = it.artist || ''; e.g = it.grouping || ''; }
       const m = document.createElement('div'); m.className = 'slmeta'; if (it && isPlayed(it)) { const pp = document.createElement('span'); pp.className = 'slp'; pp.textContent = 'Played tonight'; m.append(pp); }       const gg = document.createElement('span'); gg.className = 'slg'; gg.textContent = g || 'No grouping'; if (!g) gg.classList.add('none'); gg.title = 'Grouping'; m.append(gg); main.append(m); }
     if (!it) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'Not in the library. Reconnect or refresh your folder.'; main.append(w); }
     else if (it.ghost) { const w = document.createElement('div'); w.className = 'rqw'; w.textContent = 'Folder not reconnected'; main.append(w); }
@@ -4738,11 +4738,11 @@ function ovInfo() {
     try { out.np.t = d.player.getCurrentTime() || 0; out.np.dur = d.player.getDuration() || 0; } catch (e) { out.np.t = 0; out.np.dur = 0; }
   }
   const nx = [];
-  if (auto.on && auto.nextIdx >= 0) { const it = libById[auto.queue[auto.nextIdx]]; if (it) nx.push({ title: it.title || it.name, artist: it.artist || '', grouping: it.grouping ? String(it.grouping).trim() : '' }); else nx.push({ title: titleFor(auto.queue[auto.nextIdx]), artist: '', grouping: '' }); }
+  if (auto.on && auto.nextIdx >= 0) { const it = libById[auto.queue[auto.nextIdx]]; if (it) nx.push({ title: it.title || it.name, artist: it.artist || '', grouping: it.grouping ? String(it.grouping).trim() : '', len: it.dur || 0 }); else nx.push({ title: titleFor(auto.queue[auto.nextIdx]), artist: '', grouping: '', len: 0 }); }
   if (!nx.length && d) { const o = d === a ? b : a; if (ok(o)) { let c = null; try { c = o.local && o.lp.current && o.lp.current(); } catch (e) {}
-    const full2 = o.r('title').textContent || ''; if (c || full2) nx.push(c ? { title: c.title || c.name || full2, artist: c.artist || '', grouping: c.grouping ? String(c.grouping).trim() : '' } : { title: full2, artist: '', grouping: '' }); } }
-  if (nx.length < 3 && !auto.on) { for (const e of sideList.slice(0, 3 - nx.length)) nx.push({ title: e.ti || e.t, artist: e.ar || '', grouping: e.g || '' }); }
-  else if (!nx.length) for (const e of sideList.slice(0, 3)) nx.push({ title: e.ti || e.t, artist: e.ar || '', grouping: e.g || '' });
+    const full2 = o.r('title').textContent || ''; if (c || full2) { let ol = 0; try { ol = o.player.getDuration() || 0; } catch (e) {} nx.push(c ? { title: c.title || c.name || full2, artist: c.artist || '', grouping: c.grouping ? String(c.grouping).trim() : '', len: ol } : { title: full2, artist: '', grouping: '', len: ol }); } } }
+  if (nx.length < 3 && !auto.on) { for (const e of sideList.slice(0, 3 - nx.length)) nx.push({ title: e.ti || e.t, artist: e.ar || '', grouping: e.g || '', len: e.len || 0 }); }
+  else if (!nx.length) for (const e of sideList.slice(0, 3)) nx.push({ title: e.ti || e.t, artist: e.ar || '', grouping: e.g || '', len: e.len || 0 });
   out.next = nx.slice(0, 3);
   return out;
 }
@@ -4969,7 +4969,7 @@ $('#cvSide').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSe
 $('#cvAuto').addEventListener('click', () => { $('#crPrevDlg').close(); $('#crSel').value = prevCrate; $('#crLoad').click(); });
 
 /* ---------- in-app update (Windows app only) ---------- */
-const BOOTH_BUILD = 'v109';
+const BOOTH_BUILD = 'v110';
 (async () => {
   try {
     const r = await fetch('/__update', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return;

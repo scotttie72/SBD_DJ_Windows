@@ -22,6 +22,8 @@ body.themed #cover{background:transparent;color:transparent}
 #ov .meta{display:flex;gap:.6em;align-items:center;flex-wrap:wrap;margin-top:.7em}
 #ov .chip{font:400 1.1em/1 'Bungee','Arial Black',sans-serif;letter-spacing:.12em;text-transform:uppercase;padding:.45em .85em;border-radius:.3em;border:.15em solid #ff3b4f;color:#ff3b4f}
 #ov .bpm{font:500 1.35em Consolas,monospace;color:#ffd9a0;letter-spacing:.04em}
+#ov .left{margin-left:auto;font:600 1.6em Consolas,monospace;color:#ffb02e;letter-spacing:.04em;text-shadow:0 0 .5em #ffb02e66}
+#ov li i{font:600 .95em Consolas,monospace;color:#ffb02e;font-style:normal;margin-left:.6em;white-space:nowrap}
 #ov .bar{height:.4em;border-radius:1em;background:#ff3b4f33;margin-top:1em;overflow:hidden}
 #ov .bar i{display:block;height:100%;width:0;background:#ff3b4f;box-shadow:0 0 .6em #ff3b4f}
 #ov ol{list-style:none;margin:0;padding:0;display:grid;gap:.55em}
@@ -48,7 +50,7 @@ body.nye #cover:not([hidden]) ~ #cd{display:flex}
 <video id="v" muted playsinline style="position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000" hidden></video>
 <div id="cover">Booth</div>
 <canvas id="bg"></canvas>
-<div id="ov"><section class="np"><span class="lab">Now playing</span><div class="ttl" id="ovt"></div><div class="art" id="ova"></div><div class="meta"><span class="chip" id="ovc"></span><span class="bpm" id="ovb"></span></div><div class="bar"><i id="ovf"></i></div></section><section class="nx"><span class="lab">Next up</span><ol id="ovl"></ol></section></div>
+<div id="ov"><section class="np"><span class="lab">Now playing</span><div class="ttl" id="ovt"></div><div class="art" id="ova"></div><div class="meta"><span class="chip" id="ovc"></span><span class="bpm" id="ovb"></span><span class="left" id="ovr"></span></div><div class="bar"><i id="ovf"></i></div></section><section class="nx"><span class="lab">Next up</span><ol id="ovl"></ol></section></div>
 <div id="cd"><div id="cdl"></div><div id="cdt"></div><div id="cds"></div></div>
 <div id="hint">Double-click for full screen. Esc closes this window.</div>
 <script>
@@ -206,18 +208,19 @@ body.nye #cover:not([hidden]) ~ #cd{display:flex}
 })();
 
 (function () {
-  var ov = document.getElementById('ov'), ot = document.getElementById('ovt'), oa = document.getElementById('ova'), oc = document.getElementById('ovc'), ob = document.getElementById('ovb'), of = document.getElementById('ovf'), ol = document.getElementById('ovl'), np = ov.querySelector('.np'), last = '';
+  var ov = document.getElementById('ov'), ot = document.getElementById('ovt'), oa = document.getElementById('ova'), oc = document.getElementById('ovc'), ob = document.getElementById('ovb'), of = document.getElementById('ovf'), orr = document.getElementById('ovr'), ol = document.getElementById('ovl'), np = ov.querySelector('.np'), last = '';
+  function mmss(t) { t = Math.max(0, Math.round(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
   window.setOv = function (m) {
     var cover = !document.getElementById('cover').hidden, show = m.mode === 'all' || (m.mode === 'audio' && cover);
     var n = m.np; show = show && !!n;
     ov.classList.toggle('on', show); if (!show) { last = ''; return; }
     var key = n.title + '|' + n.artist; if (key !== last) { last = key; ot.textContent = n.title; oa.textContent = n.artist || ''; oa.style.display = n.artist ? '' : 'none'; np.classList.remove('swap'); void np.offsetWidth; np.classList.add('swap'); }
     oc.textContent = n.grouping || ''; oc.style.display = n.grouping ? '' : 'none';
-    ob.textContent = n.bpm ? Math.round(n.bpm) + ' BPM' : ''; of.style.width = (n.dur > 0 ? Math.min(100, n.t / n.dur * 100) : 0) + '%';
+    ob.textContent = n.bpm ? Math.round(n.bpm) + ' BPM' : ''; orr.textContent = n.dur > 0 ? mmss(n.t) + ' / ' + mmss(n.dur) + '   -' + mmss(n.dur - n.t) : mmss(n.t); of.style.width = (n.dur > 0 ? Math.min(100, n.t / n.dur * 100) : 0) + '%';
     var nx = m.next || [], sig = JSON.stringify(nx);
     if (ol.dataset.s !== sig) { ol.dataset.s = sig; ol.replaceChildren(); ov.querySelector('.nx').style.visibility = nx.length ? '' : 'hidden';
       nx.forEach(function (x, i) { var li = document.createElement('li'), b = document.createElement('b'), sp = document.createElement('span'); b.textContent = (i + 1);
-        sp.textContent = x.title; if (x.artist) { var em = document.createElement('em'); em.textContent = ' ' + x.artist; sp.append(em); } if (x.grouping) { var u = document.createElement('u'); u.textContent = x.grouping; sp.append(u); }
+        sp.textContent = x.title; if (x.artist) { var em = document.createElement('em'); em.textContent = ' ' + x.artist; sp.append(em); } if (x.len > 0) { var ln = document.createElement('i'); ln.textContent = mmss(x.len); sp.append(ln); } if (x.grouping) { var u = document.createElement('u'); u.textContent = x.grouping; sp.append(u); }
         li.append(b, sp); ol.append(li); }); }
   };
 })();
